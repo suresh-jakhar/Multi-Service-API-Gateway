@@ -1913,4 +1913,91 @@ tbody tr:hover td {
     .split-actions span {
         display: none;
     }
+
+    .endpoint-card {
+        align-items: stretch;
+        flex-direction: column;
+    }
+}
+
+/* Public gateway endpoint banner & copy action */
+
+.endpoint-card {
+    display: flex;
+    margin-bottom: 16px;
+    padding: 16px 20px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--sheen), var(--bg-elevated);
+}
+
+.endpoint-card-body {
+    display: grid;
+    min-width: 0;
+    gap: 6px;
+}
+
+.endpoint-card-body .eyebrow {
+    margin: 0;
+    font-size: 10px;
+}
+
+.endpoint-card-url {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 14px;
+}
+
+.endpoint-card-url code {
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 500;
+    word-break: break-all;
+}
+
+.endpoint-card-url small {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.endpoint-card-url small span {
+    color: var(--ink-secondary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+}
+
+.endpoint-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.copy-inline {
+    min-height: 24px;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--muted);
+    background: transparent;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    cursor: pointer;
+    transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.copy-inline:hover {
+    color: var(--ink);
+    border-color: var(--border-strong);
+    background: var(--surface-2);
+}
+
+.mono-value {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    word-break: break-all;
 }

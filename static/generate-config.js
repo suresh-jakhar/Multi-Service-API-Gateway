@@ -22,6 +22,7 @@ if (process.env.GATEKEEPER_DEMO_TENANT_USERNAME && process.env.GATEKEEPER_DEMO_T
 const config = {
     apiBaseUrl: process.env.GATEKEEPER_API_BASE_URL || "http://localhost:8081",
     analyticsBaseUrl: process.env.GATEKEEPER_ANALYTICS_BASE_URL || "http://localhost:8082",
+    gatewayBaseUrl: process.env.GATEKEEPER_GATEWAY_BASE_URL || "http://localhost:8080",
     demoAccounts
 };
 

@@ -34,6 +34,15 @@ public class HeaderRuleService {
             "content-length"
     );
 
+    private static final Set<String> CORS_RESPONSE_HEADERS = Set.of(
+            "access-control-allow-origin",
+            "access-control-allow-credentials",
+            "access-control-allow-methods",
+            "access-control-allow-headers",
+            "access-control-expose-headers",
+            "access-control-max-age"
+    );
+
     public HttpHeaders buildRequestHeaders(HttpServletRequest request,
                                            GatewayRoute route,
                                            String correlationId) {
@@ -69,7 +78,9 @@ public class HeaderRuleService {
 
         if(upstreamHeaders != null) {
             upstreamHeaders.forEach((name, values) -> {
-                if(name != null && values != null && !isHopByHop(name, connectionTokens)) {
+                if(name != null && values != null &&
+                        !isHopByHop(name, connectionTokens) &&
+                        !isCorsResponseHeader(name)) {
                     headers.addAll(name, values);
                 }
             });
@@ -118,8 +129,18 @@ public class HeaderRuleService {
     }
 
     private boolean isHopByHop(String headerName, Set<String> connectionTokens) {
+        if(headerName == null || headerName.startsWith(":")) {
+            return true;
+        }
         String normalized = headerName.toLowerCase(Locale.ENGLISH);
         return HOP_BY_HOP_HEADERS.contains(normalized) || connectionTokens.contains(normalized);
+    }
+
+    private boolean isCorsResponseHeader(String headerName) {
+        if(headerName == null) {
+            return false;
+        }
+        return CORS_RESPONSE_HEADERS.contains(headerName.toLowerCase(Locale.ENGLISH));
     }
 
     private Set<String> connectionHeaderTokens(Enumeration<String> values) {

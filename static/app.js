@@ -5,6 +5,7 @@
     var CONFIG = window.GATEKEEPER_CONFIG || {};
     var API_BASE_URL = (CONFIG.apiBaseUrl || window.GATEKEEPER_API_BASE_URL || "http://localhost:8081").replace(/\/+$/, "");
     var ANALYTICS_BASE_URL = (CONFIG.analyticsBaseUrl || window.GATEKEEPER_ANALYTICS_BASE_URL || "http://localhost:8082").replace(/\/+$/, "");
+    var GATEWAY_BASE_URL = (CONFIG.gatewayBaseUrl || window.GATEKEEPER_GATEWAY_BASE_URL || "http://localhost:8080").replace(/\/+$/, "");
     var state = {
         token: null,
         username: null,
@@ -38,7 +39,7 @@
             "logoutButton", "mobileMenuButton", "breadcrumbRole", "pageTitle", "overviewSection",
             "organizationsSection", "routesSection", "organizationProfileSection", "auditSection", "analyticsSection",
             "createOrganizationButton", "refreshOrganizationsButton", "organizationSearch", "organizationsTableBody",
-            "organizationsEmpty", "createRouteButton", "refreshRoutesButton", "routeSearch", "routesTableBody",
+            "organizationsEmpty", "createRouteButton", "refreshRoutesButton", "routeSearch", "routesTableBody", "gatewayEndpointCard",
             "routesEmpty", "tenantOrganizationCard", "refreshAuditButton", "auditTableBody", "auditEmpty",
             "organizationDialog", "organizationForm", "organizationDialogTitle", "organizationId", "organizationName",
             "organizationSlug", "tenantAdminDialog", "tenantAdminForm", "tenantAdminDialogTitle",
@@ -629,6 +630,7 @@
     }
 
     function renderRoutes() {
+        renderGatewayEndpointCard();
         var query = elements.routeSearch.value.trim().toLowerCase();
         var routes = state.routes.filter(function(route) {
             return !query || route.routeId.toLowerCase().indexOf(query) >= 0 ||
@@ -636,6 +638,7 @@
         });
 
         elements.routesTableBody.innerHTML = routes.map(function(route) {
+            var fullUrl = publicEndpointUrl(route.pathPattern);
             var tags = [];
             if(route.requestsPerMinute) { tags.push(route.requestsPerMinute + "/min"); }
             if(route.idempotencyEnabled) { tags.push("Idempotent"); }
@@ -643,7 +646,8 @@
             if(!tags.length) { tags.push("Base routing"); }
             return '<tr>' +
                 '<td><div class="cell-primary"><strong>' + escapeHtml(route.name) + '</strong><small>' + escapeHtml(route.routeId) + ' · ' + escapeHtml(route.allowedMethods.join(", ")) + '</small></div></td>' +
-                '<td><span class="path-code" title="' + escapeAttribute(route.pathPattern) + '">' + escapeHtml(route.pathPattern) + '</span></td>' +
+                '<td><div class="endpoint-cell"><span class="path-code" title="' + escapeAttribute(fullUrl) + '">' + escapeHtml(route.pathPattern) + '</span>' +
+                '<button class="copy-inline" type="button" data-action="copy-url" data-id="' + route.id + '" title="Copy full gateway URL">Copy URL</button></div></td>' +
                 '<td><div class="policy-tags">' + tags.map(function(tag) { return '<span class="policy-tag">' + escapeHtml(tag) + '</span>'; }).join("") + '</div></td>' +
                 '<td><span class="status ' + (route.active ? "status-active" : "status-inactive") + '">' + (route.active ? "ACTIVE" : "INACTIVE") + '</span></td>' +
                 '<td class="cell-secondary">v' + route.configurationVersion + '</td>' +
@@ -659,6 +663,54 @@
         elements.routesTableBody.closest(".table-scroll").classList.toggle("hidden", routes.length === 0);
     }
 
+    function renderGatewayEndpointCard() {
+        if(!elements.gatewayEndpointCard) {
+            return;
+        }
+        var prefix = state.organization && state.organization.slug ? "/" + state.organization.slug : "/your-org";
+        var exampleUrl = publicEndpointUrl(prefix + "/...");
+        elements.gatewayEndpointCard.innerHTML =
+            '<div class="endpoint-card-body">' +
+            '<span class="eyebrow">PUBLIC GATEWAY URL</span>' +
+            '<div class="endpoint-card-url"><code>' + escapeHtml(GATEWAY_BASE_URL) + '</code>' +
+            '<small>Clients call <span>' + escapeHtml(exampleUrl) + '</span></small></div>' +
+            '</div>' +
+            '<button class="button button-quiet" type="button" id="copyGatewayBaseButton">Copy base URL</button>';
+        document.getElementById("copyGatewayBaseButton").addEventListener("click", function() {
+            copyText(GATEWAY_BASE_URL, "Gateway base URL copied");
+        });
+    }
+
+    function publicEndpointUrl(pathPattern) {
+        var path = (pathPattern || "/").trim();
+        if(path.charAt(0) !== "/") {
+            path = "/" + path;
+        }
+        return GATEWAY_BASE_URL + path;
+    }
+
+    async function copyText(text, successTitle) {
+        try {
+            if(navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(text);
+            }
+            else {
+                var input = document.createElement("textarea");
+                input.value = text;
+                input.style.position = "fixed";
+                input.style.opacity = "0";
+                document.body.appendChild(input);
+                input.select();
+                document.execCommand("copy");
+                document.body.removeChild(input);
+            }
+            toast(successTitle, text);
+        }
+        catch(error) {
+            toast("Copy failed", "Select and copy: " + text, true);
+        }
+    }
+
     function handleRouteAction(event) {
         var button = event.target.closest("button[data-action]");
         if(!button) {
@@ -668,7 +720,10 @@
         if(!route) {
             return;
         }
-        if(button.dataset.action === "edit") {
+        if(button.dataset.action === "copy-url") {
+            copyText(publicEndpointUrl(route.pathPattern), "Endpoint URL copied");
+        }
+        else if(button.dataset.action === "edit") {
             openRouteDialog(route);
         }
         else if(button.dataset.action === "toggle") {
@@ -848,8 +903,8 @@
             '<div class="profile-meta">' +
             '<div><span>ORGANIZATION ID</span><strong>' + organization.id + '</strong></div>' +
             '<div><span>SLUG</span><strong>/' + escapeHtml(organization.slug) + '</strong></div>' +
+            '<div><span>GATEWAY BASE URL</span><strong class="mono-value">' + escapeHtml(GATEWAY_BASE_URL) + '</strong></div>' +
             '<div><span>CREATED</span><strong>' + formatDate(organization.createdAt) + '</strong></div>' +
-            '<div><span>LAST UPDATED</span><strong>' + formatDate(organization.updatedAt) + '</strong></div>' +
             '</div>' +
             '</article>' +
             '<form id="tenantOrganizationForm" class="profile-card profile-form">' +

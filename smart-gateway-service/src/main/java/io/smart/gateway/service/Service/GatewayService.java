@@ -10,6 +10,8 @@ import io.smart.gateway.service.Model.IdempotencyRecord;
 import io.smart.gateway.service.Model.IdempotencyResult;
 import io.smart.gateway.service.Model.RateLimitResult;
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -25,6 +27,8 @@ import java.util.UUID;
 
 @Service
 public class GatewayService {
+
+    private static final Logger log = LoggerFactory.getLogger(GatewayService.class);
 
     private final RouteRegistry routeRegistry;
     private final ObjectMapper objectMapper;
@@ -89,7 +93,19 @@ public class GatewayService {
                         correlationId, headers);
             }
 
-            RateLimitResult rateLimit = rateLimitService.check(route, request.getRemoteAddr());
+            String resolvedClientIp = clientIp(request);
+            RateLimitResult rateLimit = rateLimitService.check(route, resolvedClientIp);
+
+            log.info("RateLimit route={} clientIp={} cfIp={} trueIp={} xff={} remote={} allowed={} rem={} limit={}",
+                    routeId,
+                    resolvedClientIp,
+                    request.getHeader("CF-Connecting-IP"),
+                    request.getHeader("True-Client-IP"),
+                    request.getHeader("X-Forwarded-For"),
+                    request.getRemoteAddr(),
+                    rateLimit.isAllowed(),
+                    rateLimit.getRemaining(),
+                    rateLimit.getLimit());
 
             policyHeaders = rateLimitHeaders(rateLimit);
 
@@ -161,6 +177,13 @@ public class GatewayService {
                     }
                 }
 
+                log.info("Proxied route={} status={} bodyLen={} upstreamHeaders={} responseHeaders={}",
+                        routeId,
+                        statusCode,
+                        responseBody.length,
+                        upstreamResponse.getHeaders().headerNames(),
+                        responseHeaders.headerNames());
+
                 return ResponseEntity.status(upstreamResponse.getStatusCode())
                         .headers(responseHeaders)
                         .body(responseBody);
@@ -202,6 +225,25 @@ public class GatewayService {
                     durationMs,
                     LocalDateTime.now()));
         }
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        String cfIp = request.getHeader("CF-Connecting-IP");
+        if(cfIp != null && !cfIp.trim().isEmpty()) {
+            return cfIp.trim();
+        }
+        String trueClientIp = request.getHeader("True-Client-IP");
+        if(trueClientIp != null && !trueClientIp.trim().isEmpty()) {
+            return trueClientIp.trim();
+        }
+        String forwardedFor = request.getHeader("X-Forwarded-For");
+        if(forwardedFor != null && !forwardedFor.trim().isEmpty()) {
+            String firstIp = forwardedFor.split(",")[0].trim();
+            if(!firstIp.isEmpty()) {
+                return firstIp;
+            }
+        }
+        return request.getRemoteAddr() == null ? "unknown" : request.getRemoteAddr();
     }
 
     private String correlationId(HttpServletRequest request) {

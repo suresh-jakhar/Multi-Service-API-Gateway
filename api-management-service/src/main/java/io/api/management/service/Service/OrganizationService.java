@@ -99,7 +99,7 @@ public class OrganizationService {
         auditService.record(organization, "UPDATE_ORGANIZATION", "ORGANIZATION",
                 id.toString(), startedAt, "Organization details updated");
 
-        configurationEventService.publish("ORGANIZATION UPDATED" , organization.getId(),
+        configurationEventService.publish("ORGANIZATION_UPDATED" , organization.getId(),
                 null, null);
         return OrganizationResponse.from(organization);
     }
@@ -135,7 +135,7 @@ public class OrganizationService {
         organization.setUpdatedAt(LocalDateTime.now());
         auditService.record(organization, "DELETE_ORGANIZATION", "ORGANIZATION",
                 id.toString(), startedAt, "Organization soft-deleted");
-        configurationEventService.publish("ORGANIZATION DELETED" , organization.getId(),
+        configurationEventService.publish("ORGANIZATION_DELETED" , organization.getId(),
                 null, null);
     }
 

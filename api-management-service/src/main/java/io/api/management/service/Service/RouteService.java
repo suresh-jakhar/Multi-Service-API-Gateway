@@ -14,12 +14,17 @@ import io.api.management.service.Repository.RouteConfigurationVersionRepository;
 import io.api.management.service.event.GatewayConfigurationEventService;
 import org.springframework.stereotype.Service;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.pattern.PathPatternParser;
+import org.springframework.web.util.pattern.PatternParseException;
 import tools.jackson.databind.ObjectMapper;
 
+import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -37,13 +42,17 @@ public class RouteService {
     private final AuditService auditService;
     private final ControlPlaneAuditRecordRepository auditRecordRepository;
     private final GatewayConfigurationEventService configurationEventService;
+    private final PathPatternParser pathPatternParser = new PathPatternParser();
+    private final boolean allowPrivateTargets;
 
     public RouteService(ApiRouteRepository apiRouteRepository,
                         RouteConfigurationVersionRepository versionRepository,
                         TenantContext tenantContext,
                         ObjectMapper objectMapper,
                         AuditService auditService,
-                        ControlPlaneAuditRecordRepository auditRecordRepository, GatewayConfigurationEventService configurationEventService) {
+                        ControlPlaneAuditRecordRepository auditRecordRepository,
+                        GatewayConfigurationEventService configurationEventService,
+                        @Value("${route.validation.allow-private-targets:true}") boolean allowPrivateTargets) {
         this.apiRouteRepository = apiRouteRepository;
         this.tenantContext = tenantContext;
         this.objectMapper = objectMapper;
@@ -51,6 +60,7 @@ public class RouteService {
         this.auditService = auditService;
         this.auditRecordRepository = auditRecordRepository;
         this.configurationEventService = configurationEventService;
+        this.allowPrivateTargets = allowPrivateTargets;
     }
 
     @Transactional
@@ -206,20 +216,19 @@ public class RouteService {
                     "pathPattern must start with the tenant prefix " + tenantPrefix);
         }
 
+        try {
+            pathPatternParser.parse(request.getPathPattern());
+        }
+        catch(PatternParseException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Invalid pathPattern syntax: " + exception.getMessage());
+        }
+
         if(!request.getTargetPathPrefix().startsWith("/")) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "targetPathPrefix must start with /");
         }
 
-        try {
-            URI uri = URI.create(request.getTargetBaseUrl());
-            if(!"http".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(uri.getScheme())) {
-                throw new IllegalArgumentException();
-            }
-        }
-        catch(IllegalArgumentException exception) {
-            throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "targetBaseUrl must be a valid HTTP or HTTPS URL");
-        }
+        validateTargetBaseUrl(request.getTargetBaseUrl());
 
         normalizeMethods(request.getAllowedMethods());
 
@@ -237,6 +246,57 @@ public class RouteService {
             if("ADD".equals(action) &&
                     (rule.getHeaderValue() == null || rule.getHeaderValue().trim().isEmpty())) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "ADD header rules require headerValue");
+            }
+        }
+    }
+
+    private void validateTargetBaseUrl(String targetBaseUrl) {
+        URI uri;
+        try {
+            uri = URI.create(targetBaseUrl);
+        }
+        catch(IllegalArgumentException exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "targetBaseUrl must be a valid HTTP or HTTPS URL");
+        }
+
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if((!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) ||
+                host == null || host.trim().isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "targetBaseUrl must be a valid HTTP or HTTPS URL with a host");
+        }
+
+        if(uri.getUserInfo() != null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "targetBaseUrl must not contain user info");
+        }
+
+        String normalizedHost = host.trim().toLowerCase(Locale.ENGLISH);
+        if(!allowPrivateTargets && ("localhost".equals(normalizedHost) || normalizedHost.endsWith(".localhost"))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "targetBaseUrl cannot target localhost");
+        }
+
+        try {
+            InetAddress[] addresses = InetAddress.getAllByName(normalizedHost);
+            for(InetAddress address : addresses) {
+                if(address.isLinkLocalAddress() || address.isMulticastAddress()) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST,
+                            "targetBaseUrl resolves to a disallowed address");
+                }
+                if(!allowPrivateTargets && (address.isLoopbackAddress() ||
+                        address.isAnyLocalAddress() || address.isSiteLocalAddress())) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST,
+                            "targetBaseUrl cannot target private or loopback addresses");
+                }
+            }
+        }
+        catch(UnknownHostException exception) {
+            if(!allowPrivateTargets) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "targetBaseUrl host could not be resolved");
             }
         }
     }

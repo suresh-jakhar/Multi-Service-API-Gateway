@@ -35,7 +35,7 @@
     function cacheElements() {
         var ids = [
             "loginView", "dashboardView", "loginForm", "loginUsername", "loginPassword", "loginButton",
-            "loginError", "togglePassword", "demoAccess", "demoButtons", "mainNavigation", "sidebarUsername", "sidebarRole",
+            "loginError", "togglePassword", "demoAccess", "demoButtons", "demoContact", "mainNavigation", "sidebarUsername", "sidebarRole",
             "logoutButton", "mobileMenuButton", "breadcrumbRole", "pageTitle", "overviewSection",
             "organizationsSection", "routesSection", "organizationProfileSection", "auditSection", "analyticsSection",
             "createOrganizationButton", "refreshOrganizationsButton", "organizationSearch", "organizationsTableBody",
@@ -97,30 +97,47 @@
 
     function renderDemoButtons() {
         var accounts = Array.isArray(CONFIG.demoAccounts) ? CONFIG.demoAccounts : [];
+        var contactEmail = typeof CONFIG.contactEmail === "string" ? CONFIG.contactEmail.trim() : "";
         if(!elements.demoAccess || !elements.demoButtons) {
             return;
         }
         elements.demoButtons.replaceChildren();
         var validAccounts = accounts.filter(function(account) {
-            return account && account.username && account.password;
+            return account && account.username;
         });
-        if(!validAccounts.length) {
-            elements.demoAccess.classList.add("hidden");
-            return;
-        }
         validAccounts.forEach(function(account) {
             var button = document.createElement("button");
             button.type = "button";
             button.className = "chip demo-login";
-            button.textContent = account.label || account.username;
+            button.title = "Fill username: " + account.username;
+            button.innerHTML = escapeHtml(account.label || account.username) +
+                (account.label && account.label !== account.username
+                    ? ' <small>' + escapeHtml(account.username) + '</small>'
+                    : "");
             button.addEventListener("click", function() {
                 elements.loginUsername.value = account.username;
-                elements.loginPassword.value = account.password;
+                elements.loginPassword.value = "";
                 elements.loginPassword.focus();
             });
             elements.demoButtons.appendChild(button);
         });
-        elements.demoAccess.classList.remove("hidden");
+        elements.demoButtons.classList.toggle("hidden", !validAccounts.length);
+
+        if(elements.demoContact) {
+            if(contactEmail) {
+                var subject = encodeURIComponent("Multi-Service-API-Gateway Demo Access");
+                elements.demoContact.innerHTML =
+                    'Select an account above to prefill the username. For demo access, email ' +
+                    '<a href="mailto:' + escapeAttribute(contactEmail) + '?subject=' + subject + '">' +
+                    escapeHtml(contactEmail) + '</a>.';
+                elements.demoContact.classList.remove("hidden");
+            }
+            else {
+                elements.demoContact.classList.add("hidden");
+            }
+        }
+
+        elements.demoAccess.classList.toggle("hidden", !validAccounts.length && !contactEmail);
     }
 
     function restoreSession() {

@@ -106,13 +106,9 @@
                 <span>Sign in</span><span aria-hidden="true">→</span>
             </button>
 
-            <div class="demo-access">
+            <div id="demoAccess" class="demo-access hidden">
                 <span>Demo shortcuts</span>
-                <div>
-                    <button type="button" class="chip demo-login" data-username="platform-admin" data-password="platform123">Platform</button>
-                    <button type="button" class="chip demo-login" data-username="foodfast_admin" data-password="foodfast123">FoodFast</button>
-                    <button type="button" class="chip demo-login" data-username="quickshop_admin" data-password="quickshop123">QuickShop</button>
-                </div>
+                <div id="demoButtons"></div>
             </div>
         </form>
     </section>
@@ -329,6 +325,7 @@
     </div>
 </dialog>
 
-<script src="./app.js?v=2" defer></script>
+<script src="./config.js"></script>
+<script src="./app.js?v=3" defer></script>
 </body>
 </html>

@@ -2,8 +2,9 @@
     "use strict";
 
     var SESSION_KEY = "gatekeeper-control-plane-session";
-    var API_BASE_URL = (window.GATEKEEPER_API_BASE_URL || "http://localhost:8081").replace(/\/+$/, "");
-    var ANALYTICS_BASE_URL = (window.GATEKEEPER_ANALYTICS_BASE_URL || "http://localhost:8082").replace(/\/+$/, "");
+    var CONFIG = window.GATEKEEPER_CONFIG || {};
+    var API_BASE_URL = (CONFIG.apiBaseUrl || window.GATEKEEPER_API_BASE_URL || "http://localhost:8081").replace(/\/+$/, "");
+    var ANALYTICS_BASE_URL = (CONFIG.analyticsBaseUrl || window.GATEKEEPER_ANALYTICS_BASE_URL || "http://localhost:8082").replace(/\/+$/, "");
     var state = {
         token: null,
         username: null,
@@ -33,7 +34,7 @@
     function cacheElements() {
         var ids = [
             "loginView", "dashboardView", "loginForm", "loginUsername", "loginPassword", "loginButton",
-            "loginError", "togglePassword", "mainNavigation", "sidebarUsername", "sidebarRole",
+            "loginError", "togglePassword", "demoAccess", "demoButtons", "mainNavigation", "sidebarUsername", "sidebarRole",
             "logoutButton", "mobileMenuButton", "breadcrumbRole", "pageTitle", "overviewSection",
             "organizationsSection", "routesSection", "organizationProfileSection", "auditSection", "analyticsSection",
             "createOrganizationButton", "refreshOrganizationsButton", "organizationSearch", "organizationsTableBody",
@@ -90,13 +91,35 @@
             });
         });
 
-        document.querySelectorAll(".demo-login").forEach(function(button) {
+        renderDemoButtons();
+    }
+
+    function renderDemoButtons() {
+        var accounts = Array.isArray(CONFIG.demoAccounts) ? CONFIG.demoAccounts : [];
+        if(!elements.demoAccess || !elements.demoButtons) {
+            return;
+        }
+        elements.demoButtons.replaceChildren();
+        var validAccounts = accounts.filter(function(account) {
+            return account && account.username && account.password;
+        });
+        if(!validAccounts.length) {
+            elements.demoAccess.classList.add("hidden");
+            return;
+        }
+        validAccounts.forEach(function(account) {
+            var button = document.createElement("button");
+            button.type = "button";
+            button.className = "chip demo-login";
+            button.textContent = account.label || account.username;
             button.addEventListener("click", function() {
-                elements.loginUsername.value = button.dataset.username;
-                elements.loginPassword.value = button.dataset.password;
+                elements.loginUsername.value = account.username;
+                elements.loginPassword.value = account.password;
                 elements.loginPassword.focus();
             });
+            elements.demoButtons.appendChild(button);
         });
+        elements.demoAccess.classList.remove("hidden");
     }
 
     function restoreSession() {

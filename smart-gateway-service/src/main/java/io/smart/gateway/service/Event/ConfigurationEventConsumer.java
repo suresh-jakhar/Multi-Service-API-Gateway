@@ -14,7 +14,8 @@ public class ConfigurationEventConsumer {
     }
 
     @KafkaListener(topics = "${gateway.kafka.configuration-topic}",
-            groupId = "${gateway.kafka.configuration-group}")
+            groupId = "${gateway.kafka.configuration-group}",
+            properties = "auto.offset.reset=latest")
     public void configurationChanged(String event) {
         System.out.println("Gateway configuration notification received: " + event);
 

@@ -941,6 +941,40 @@
         return "status-inactive";
     }
 
+    function outcomeStripHtml(summary) {
+        var total = summary.totalRequests || 0;
+        var ok = summary.successCount || 0;
+        var rl = summary.rateLimitedCount || 0;
+        var otherErr = Math.max((summary.errorCount || 0) - rl, 0);
+
+        var okPct = total > 0 ? (ok / total) * 100 : 0;
+        var errPct = total > 0 ? (otherErr / total) * 100 : 0;
+        var rlPct = total > 0 ? (rl / total) * 100 : 0;
+
+        return '<div class="outcome-strip">' +
+            '<div class="outcome-strip-head">' +
+            '<strong>Traffic distribution</strong>' +
+            '<div class="outcome-legend">' +
+            '<span><i class="outcome-bar-ok"></i>Success ' + ok + '</span>' +
+            '<span><i class="outcome-bar-err"></i>Errors ' + otherErr + '</span>' +
+            '<span><i class="outcome-bar-rl"></i>Rate limited ' + rl + '</span>' +
+            '</div></div>' +
+            '<div class="outcome-bar" aria-label="Traffic outcome distribution">' +
+            (ok > 0 ? '<span class="outcome-bar-ok" style="width:' + okPct.toFixed(1) + '%"></span>' : '') +
+            (otherErr > 0 ? '<span class="outcome-bar-err" style="width:' + errPct.toFixed(1) + '%"></span>' : '') +
+            (rl > 0 ? '<span class="outcome-bar-rl" style="width:' + rlPct.toFixed(1) + '%"></span>' : '') +
+            '</div></div>';
+    }
+
+    function metricShareCell(count, maxCount, isUnmatched) {
+        var pct = maxCount > 0 ? Math.max(Math.round((count / maxCount) * 100), count > 0 ? 5 : 0) : 0;
+        var fillClass = isUnmatched ? "metric-share-fill is-unmatched" : "metric-share-fill";
+        return '<div class="metric-share">' +
+            '<span class="cell-secondary">' + count + '</span>' +
+            '<div class="metric-share-track"><span class="' + fillClass + '" style="width:' + pct + '%"></span></div>' +
+            '</div>';
+    }
+
     async function loadAnalytics() {
         elements.analyticsSection.innerHTML = loadingBlock("Loading analytics...");
         var qs = analyticsQueryString();
@@ -980,6 +1014,10 @@
             orgMap[String(org.id)] = org;
         });
 
+        var maxOrgRequests = state.analyticsOrganizations.reduce(function(max, item) {
+            return Math.max(max, item.totalRequests || 0);
+        }, 0);
+
         var rows = state.analyticsOrganizations.map(function(item) {
             var isUnmatched = item.organizationId === null || item.organizationId === undefined;
             var org = isUnmatched ? null : orgMap[String(item.organizationId)];
@@ -990,7 +1028,7 @@
             var errorTone = item.errorCount > 0 ? "status-pending" : "status-active";
             return '<tr>' +
                 '<td>' + label + '</td>' +
-                '<td class="cell-secondary">' + item.totalRequests + '</td>' +
+                '<td>' + metricShareCell(item.totalRequests, maxOrgRequests, isUnmatched) + '</td>' +
                 '<td><span class="status ' + errorTone + '">' + item.errorCount + '</span></td>' +
                 '<td class="cell-secondary">' + item.rateLimitedCount + '</td>' +
                 '<td class="cell-secondary">' + item.idempotencyReplayedCount + '</td>' +
@@ -1018,6 +1056,7 @@
             statCard("Rate limited", summary.rateLimitedCount, "HTTP 429 BLOCKED", summary.rateLimitedCount > 0 ? "suspended" : "") +
             statCard("Avg latency", summary.avgDurationMs + " ms", summary.idempotencyReplayedCount + " REPLAYS") +
             '</div>' +
+            outcomeStripHtml(summary) +
             '<div class="table-card">' +
             '<div class="panel-header"><h3>Traffic by organization</h3></div>' +
             tableHtml + '</div>';
@@ -1037,11 +1076,15 @@
             errorRatePercent: 0, rateLimitedCount: 0, idempotencyReplayedCount: 0, avgDurationMs: 0
         };
 
+        var maxRouteRequests = state.analyticsRoutes.reduce(function(max, item) {
+            return Math.max(max, item.totalRequests || 0);
+        }, 0);
+
         var routeRows = state.analyticsRoutes.map(function(item) {
             var errorTone = item.errorCount > 0 ? "status-pending" : "status-active";
             return '<tr>' +
                 '<td><span class="path-code">' + escapeHtml(item.routeId) + '</span></td>' +
-                '<td class="cell-secondary">' + item.totalRequests + '</td>' +
+                '<td>' + metricShareCell(item.totalRequests, maxRouteRequests, false) + '</td>' +
                 '<td><span class="status ' + errorTone + '">' + item.errorCount + '</span></td>' +
                 '<td class="cell-secondary">' + item.rateLimitedCount + '</td>' +
                 '<td class="cell-secondary">' + item.idempotencyReplayedCount + '</td>' +
@@ -1067,7 +1110,8 @@
                 tags += ' <span class="policy-tag">Replayed</span>';
             }
             return '<tr>' +
-                '<td><div class="cell-primary"><strong>' + escapeHtml(ev.method) + '</strong><small>' + escapeHtml(ev.path) + '</small></div></td>' +
+                '<td><div class="request-row-main"><span class="method-pill">' + escapeHtml(ev.method) +
+                '</span><span class="request-row-path">' + escapeHtml(ev.path) + '</span></div></td>' +
                 '<td><span class="path-code">' + escapeHtml(ev.routeId || "—") + '</span></td>' +
                 '<td><span class="status ' + statusBadgeClass(ev.statusCode) + '">' + ev.statusCode + '</span></td>' +
                 '<td><div class="policy-tags">' + tags + '</div></td>' +
@@ -1097,7 +1141,8 @@
             statCard("Rate limited", summary.rateLimitedCount, "HTTP 429 BLOCKED", summary.rateLimitedCount > 0 ? "suspended" : "") +
             statCard("Avg latency", summary.avgDurationMs + " ms", summary.idempotencyReplayedCount + " REPLAYS") +
             '</div>' +
-            '<div class="table-card" style="margin-bottom: 18px;">' +
+            outcomeStripHtml(summary) +
+            '<div class="table-card analytics-card-spaced">' +
             '<div class="panel-header"><h3>Route breakdown</h3></div>' +
             routeTableHtml + '</div>' +
             '<div class="table-card">' +

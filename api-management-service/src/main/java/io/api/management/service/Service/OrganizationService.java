@@ -14,6 +14,8 @@ import io.api.management.service.Exception.ApiException;
 import io.api.management.service.Repository.ManagementUserRepository;
 import io.api.management.service.Repository.OrganizationRepository;
 import io.api.management.service.Repository.RoleRepository;
+import io.api.management.service.audit.AuditContext;
+import io.api.management.service.audit.Audited;
 import io.api.management.service.event.GatewayConfigurationEventService;
 import org.springframework.stereotype.Service;
 
@@ -33,27 +35,24 @@ public class OrganizationService {
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
     private final TenantContext tenantContext;
-    private final AuditService auditService;
     private final GatewayConfigurationEventService configurationEventService;
 
     public OrganizationService(OrganizationRepository organizationRepository,
                                ManagementUserRepository managementUserRepository,
                                RoleRepository roleRepository, PasswordEncoder passwordEncoder,
-                               TenantContext tenantContext, AuditService auditService,
+                               TenantContext tenantContext,
                                GatewayConfigurationEventService configurationEventService) {
         this.organizationRepository = organizationRepository;
         this.managementUserRepository = managementUserRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
         this.tenantContext = tenantContext;
-        this.auditService = auditService;
         this.configurationEventService = configurationEventService;
     }
 
+    @Audited(action = "CREATE_ORGANIZATION", resourceType = "ORGANIZATION", details = "Organization created")
     @Transactional
     public OrganizationResponse create(OrganizationRequest request) {
-        long startedAt = System.nanoTime();
-
         checkUnique(request.getName(), request.getSlug(), null);
 
         Organization organization = new Organization();
@@ -64,8 +63,7 @@ public class OrganizationService {
         organization.setUpdatedAt(LocalDateTime.now());
 
         organizationRepository.save(organization);
-        auditService.record(organization, "CREATE_ORGANIZATION", "ORGANIZATION",
-                organization.getId().toString(), startedAt, "Organization created");
+        AuditContext.set(organization, organization.getId().toString());
 
         return OrganizationResponse.from(organization);
     }
@@ -86,29 +84,29 @@ public class OrganizationService {
         return OrganizationResponse.from(getOrganization(id));
     }
 
+    @Audited(action = "UPDATE_ORGANIZATION", resourceType = "ORGANIZATION", details = "Organization details updated")
     @Transactional
     public OrganizationResponse update(Long id, OrganizationRequest request) {
-        long startedAt = System.nanoTime();
         Organization organization = getOrganization(id);
+        AuditContext.set(organization, id.toString());
 
         checkUnique(request.getName(), request.getSlug(), id);
 
         organization.setName(request.getName());
         organization.setSlug(request.getSlug());
         organization.setUpdatedAt(LocalDateTime.now());
-        auditService.record(organization, "UPDATE_ORGANIZATION", "ORGANIZATION",
-                id.toString(), startedAt, "Organization details updated");
 
         configurationEventService.publish("ORGANIZATION_UPDATED" , organization.getId(),
                 null, null);
         return OrganizationResponse.from(organization);
     }
 
+    @Audited(action = "CHANGE_ORGANIZATION_STATUS", resourceType = "ORGANIZATION")
     @Transactional
     public OrganizationResponse changeStatus(Long id, OrganizationStatusRequest request) {
-
-        long startedAt = System.nanoTime();
         Organization organization = getOrganization(id);
+        AuditContext.set(organization, id.toString());
+        AuditContext.setDetails("Status changed to " + request.getStatus());
 
         if(request.getStatus() == OrganizationStatus.DELETED) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
@@ -117,34 +115,31 @@ public class OrganizationService {
 
         organization.setStatus(request.getStatus());
         organization.setUpdatedAt(LocalDateTime.now());
-        auditService.record(organization, "CHANGE_ORGANIZATION_STATUS", "ORGANIZATION",
-                id.toString(), startedAt, "Status changed to " + request.getStatus());
 
         configurationEventService.publish("ORGANIZATION_"+request.getStatus() , organization.getId(),
                 null, null);
         return OrganizationResponse.from(organization);
     }
 
+    @Audited(action = "DELETE_ORGANIZATION", resourceType = "ORGANIZATION", details = "Organization soft-deleted")
     @Transactional
     public void delete(Long id) {
-        long startedAt = System.nanoTime();
-
         Organization organization = getOrganization(id);
+        AuditContext.set(organization, id.toString());
         organization.setStatus(OrganizationStatus.DELETED);
         organization.setDeletedAt(LocalDateTime.now());
         organization.setUpdatedAt(LocalDateTime.now());
-        auditService.record(organization, "DELETE_ORGANIZATION", "ORGANIZATION",
-                id.toString(), startedAt, "Organization soft-deleted");
         configurationEventService.publish("ORGANIZATION_DELETED" , organization.getId(),
                 null, null);
     }
 
     //tenant admin crud
 
+    @Audited(action = "CREATE_TENANT_ADMIN", resourceType = "TENANT_ADMIN", details = "Tenant administrator created")
     @Transactional
     public TenantAdminResponse createTenantAdmin(Long organizationId, TenantAdminRequest request) {
-        long startedAt = System.nanoTime();
         Organization organization = getOrganization(organizationId);
+        AuditContext.set(organization, organizationId.toString());
 
         if(managementUserRepository.findByOrganizationId(organizationId).isPresent()) {
             throw new ApiException(HttpStatus.CONFLICT,
@@ -168,8 +163,7 @@ public class OrganizationService {
         user.setCreatedAt(LocalDateTime.now());
         user.setUpdatedAt(LocalDateTime.now());
         managementUserRepository.save(user);
-        auditService.record(organization, "CREATE_TENANT_ADMIN", "TENANT_ADMIN",
-                user.getId().toString(), startedAt, "Tenant administrator created");
+        AuditContext.set(organization, user.getId().toString());
 
         return TenantAdminResponse.from(user);
     }
@@ -179,10 +173,11 @@ public class OrganizationService {
         return TenantAdminResponse.from(getTenantAdminEntity(organizationId));
     }
 
+    @Audited(action = "UPDATE_TENANT_ADMIN", resourceType = "TENANT_ADMIN", details = "Tenant administrator updated")
     @Transactional
     public TenantAdminResponse updateTenantAdmin(Long organizationId, TenantAdminRequest request) {
-        long startedAt = System.nanoTime();
         ManagementUser user = getTenantAdminEntity(organizationId);
+        AuditContext.set(user.getOrganization(), user.getId().toString());
 
         if(!user.getUsername().equals(request.getUsername())
                 && managementUserRepository.existsByUsername(request.getUsername())) {
@@ -193,20 +188,16 @@ public class OrganizationService {
         user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         user.setEnabled(request.isEnabled());
         user.setUpdatedAt(LocalDateTime.now());
-        auditService.record(user.getOrganization(), "UPDATE_TENANT_ADMIN", "TENANT_ADMIN",
-                user.getId().toString(), startedAt, "Tenant administrator updated");
 
         return TenantAdminResponse.from(user);
     }
 
+    @Audited(action = "DELETE_TENANT_ADMIN", resourceType = "TENANT_ADMIN", details = "Tenant administrator deleted")
     @Transactional
     public void deleteTenantAdmin(Long organizationId) {
-        long startedAt = System.nanoTime();
-
         ManagementUser user = getTenantAdminEntity(organizationId);
+        AuditContext.set(user.getOrganization(), user.getId().toString());
 
-        auditService.record(user.getOrganization(), "DELETE_TENANT_ADMIN", "TENANT_ADMIN",
-                user.getId().toString(), startedAt, "Tenant administrator deleted");
         managementUserRepository.delete(user);
     }
 
@@ -243,11 +234,11 @@ public class OrganizationService {
     }
 
     //methods for tenant
+    @Audited(action = "UPDATE_OWN_ORGANIZATION", resourceType = "ORGANIZATION", details = "Tenant updated organization name")
     @Transactional
     public OrganizationResponse updateOwnOrganization(TenantOrganizationRequest request) {
-        long startedAt = System.nanoTime();
-
         Organization organization = tenantContext.getOrganization();
+        AuditContext.set(organization, organization.getId().toString());
 
         if(!organization.getName().equalsIgnoreCase(request.getName())
                 && organizationRepository.existsByNameIgnoreCase(request.getName())) {
@@ -256,8 +247,6 @@ public class OrganizationService {
 
         organization.setName(request.getName());
         organization.setUpdatedAt(LocalDateTime.now());
-        auditService.record(organization, "UPDATE_OWN_ORGANIZATION", "ORGANIZATION",
-                organization.getId().toString(), startedAt, "Tenant updated organization name");
 
         return OrganizationResponse.from(organization);
     }

@@ -23,7 +23,7 @@ public class AuditService {
 
     public void record(Organization organization, String action,
                        String resourceType, String resourceId,
-                       long startedAt, String details) {
+                       long startedAt, String result, String details) {
 
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
@@ -37,7 +37,7 @@ public class AuditService {
         record.setResourceId(resourceId);
         record.setCorrelationId(getCorrelationId());
         record.setDurationMs((System.nanoTime() - startedAt) / 1000000);
-        record.setResult("SUCCESS");
+        record.setResult(result);
         record.setDetails(details);
         record.setCreatedAt(LocalDateTime.now());
 

@@ -11,6 +11,8 @@ import io.api.management.service.Exception.ApiException;
 import io.api.management.service.Repository.ApiRouteRepository;
 import io.api.management.service.Repository.ControlPlaneAuditRecordRepository;
 import io.api.management.service.Repository.RouteConfigurationVersionRepository;
+import io.api.management.service.audit.AuditContext;
+import io.api.management.service.audit.Audited;
 import io.api.management.service.event.GatewayConfigurationEventService;
 import org.springframework.stereotype.Service;
 
@@ -39,7 +41,6 @@ public class RouteService {
     private final TenantContext tenantContext;
     private final ObjectMapper objectMapper;
     private final RouteConfigurationVersionRepository versionRepository;
-    private final AuditService auditService;
     private final ControlPlaneAuditRecordRepository auditRecordRepository;
     private final GatewayConfigurationEventService configurationEventService;
     private final PathPatternParser pathPatternParser = new PathPatternParser();
@@ -49,7 +50,6 @@ public class RouteService {
                         RouteConfigurationVersionRepository versionRepository,
                         TenantContext tenantContext,
                         ObjectMapper objectMapper,
-                        AuditService auditService,
                         ControlPlaneAuditRecordRepository auditRecordRepository,
                         GatewayConfigurationEventService configurationEventService,
                         @Value("${route.validation.allow-private-targets:true}") boolean allowPrivateTargets) {
@@ -57,17 +57,16 @@ public class RouteService {
         this.tenantContext = tenantContext;
         this.objectMapper = objectMapper;
         this.versionRepository = versionRepository;
-        this.auditService = auditService;
         this.auditRecordRepository = auditRecordRepository;
         this.configurationEventService = configurationEventService;
         this.allowPrivateTargets = allowPrivateTargets;
     }
 
+    @Audited(action = "CREATE_ROUTE", resourceType = "ROUTE", details = "Route created")
     @Transactional
     public RouteResponse create(RouteRequest request) {
-        long startedAt = System.nanoTime();
-
         Organization organization = tenantContext.getOrganization();
+        AuditContext.set(organization, request.getRouteId());
         validate(request, organization);
 
         if(apiRouteRepository.existsByOrganizationIdAndRouteId(organization.getId(), request.getRouteId())) {
@@ -82,8 +81,6 @@ public class RouteService {
         apiRouteRepository.save(route);
 
         saveVersion(route,"CREATED");
-        auditService.record(organization, "CREATE_ROUTE", "ROUTE", route.getRouteId(),
-                startedAt, "Route created");
 
         configurationEventService.publish("CREATED" , organization.getId(),
                 route.getRouteId(), route.getConfigurationVersion());
@@ -103,12 +100,12 @@ public class RouteService {
         return RouteResponse.from(getOwnedRoute(id, organization.getId()));
     }
 
+    @Audited(action = "UPDATE_ROUTE", resourceType = "ROUTE", details = "Route configuration updated")
     @Transactional
     public RouteResponse update(Long id, RouteRequest request) {
-        long startedAt = System.nanoTime();
-
         Organization organization = tenantContext.getOrganization();
         ApiRoute route = getOwnedRoute(id, organization.getId());
+        AuditContext.set(organization, route.getRouteId());
 
         if(!route.getRouteId().equals(request.getRouteId())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "routeId cannot be changed");
@@ -121,18 +118,15 @@ public class RouteService {
         apply(route, request);
 
         saveVersion(route,"UPDATED");
-        auditService.record(organization, "UPDATE_ROUTE", "ROUTE", route.getRouteId(),
-                startedAt, "Route configuration updated");
 
         configurationEventService.publish("UPDATED" , organization.getId(),
                 route.getRouteId(), route.getConfigurationVersion());
         return RouteResponse.from(route);
     }
 
+    @Audited(action = "CHANGE_ROUTE_STATUS", resourceType = "ROUTE")
     @Transactional
     public RouteResponse changeStatus(Long id, RouteStatusRequest request) {
-        long startedAt = System.nanoTime();
-
         Organization organization = tenantContext.getOrganization();
         ApiRoute route = getOwnedRoute(id, organization.getId());
         route.setActive(request.getActive());
@@ -141,10 +135,11 @@ public class RouteService {
 
         String changeType = request.getActive() ? "ACTIVATED" : "DEACTIVATED";
         String action = request.getActive() ? "ACTIVATE_ROUTE" : "DEACTIVATE_ROUTE";
+        AuditContext.set(organization, route.getRouteId());
+        AuditContext.setAction(action);
+        AuditContext.setDetails("Route " + changeType.toLowerCase(Locale.ENGLISH));
 
         saveVersion(route,changeType);
-        auditService.record(organization, action, "ROUTE", route.getRouteId(),
-                startedAt, "Route " + changeType.toLowerCase(Locale.ENGLISH));
 
         configurationEventService.publish(changeType , organization.getId(),
                 route.getRouteId(), route.getConfigurationVersion());
@@ -152,18 +147,16 @@ public class RouteService {
         return RouteResponse.from(route);
     }
 
+    @Audited(action = "DELETE_ROUTE", resourceType = "ROUTE", details = "Route deleted")
     @Transactional
     public void delete(Long id) {
-        long startedAt = System.nanoTime();
-
         Organization organization = tenantContext.getOrganization();
         ApiRoute route = getOwnedRoute(id, organization.getId());
+        AuditContext.set(organization, route.getRouteId());
         route.setConfigurationVersion(route.getConfigurationVersion() + 1);
         route.setUpdatedAt(LocalDateTime.now());
 
         saveVersion(route,"DELETED");
-        auditService.record(organization, "DELETE_ROUTE", "ROUTE", route.getRouteId(),
-                startedAt, "Route deleted");
 
         configurationEventService.publish("DELETED" , organization.getId(),
                 route.getRouteId(), route.getConfigurationVersion());

@@ -2,6 +2,8 @@
     "use strict";
 
     var SESSION_KEY = "gatekeeper-control-plane-session";
+    var API_BASE_URL = (window.GATEKEEPER_API_BASE_URL || "http://localhost:8081").replace(/\/+$/, "");
+    var ANALYTICS_BASE_URL = (window.GATEKEEPER_ANALYTICS_BASE_URL || "http://localhost:8082").replace(/\/+$/, "");
     var state = {
         token: null,
         username: null,
@@ -11,6 +13,12 @@
         routes: [],
         organization: null,
         audits: [],
+        analyticsRange: "all",
+        analyticsRouteFilter: "",
+        analyticsSummary: null,
+        analyticsOrganizations: [],
+        analyticsRoutes: [],
+        analyticsEvents: [],
         currentSection: "overview"
     };
 
@@ -27,7 +35,7 @@
             "loginView", "dashboardView", "loginForm", "loginUsername", "loginPassword", "loginButton",
             "loginError", "togglePassword", "mainNavigation", "sidebarUsername", "sidebarRole",
             "logoutButton", "mobileMenuButton", "breadcrumbRole", "pageTitle", "overviewSection",
-            "organizationsSection", "routesSection", "organizationProfileSection", "auditSection",
+            "organizationsSection", "routesSection", "organizationProfileSection", "auditSection", "analyticsSection",
             "createOrganizationButton", "refreshOrganizationsButton", "organizationSearch", "organizationsTableBody",
             "organizationsEmpty", "createRouteButton", "refreshRoutesButton", "routeSearch", "routesTableBody",
             "routesEmpty", "tenantOrganizationCard", "refreshAuditButton", "auditTableBody", "auditEmpty",
@@ -160,6 +168,12 @@
         state.routes = [];
         state.organization = null;
         state.audits = [];
+        state.analyticsRange = "all";
+        state.analyticsRouteFilter = "";
+        state.analyticsSummary = null;
+        state.analyticsOrganizations = [];
+        state.analyticsRoutes = [];
+        state.analyticsEvents = [];
         showLogin();
         if(showMessage !== false) {
             toast("Signed out", "Your browser session has been cleared.");
@@ -188,14 +202,17 @@
             organizations: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5v-9a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v9"/><path d="M9.5 7.5h3a1 1 0 0 1 1 1v5"/><path d="M1.5 13.5h13M5 6h2M5 8.5h2M5 11h2"/></svg>',
             routes: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="3" cy="4" r="1.5"/><circle cx="3" cy="12" r="1.5"/><circle cx="13" cy="8" r="1.5"/><path d="M4.5 4H7a2 2 0 0 1 2 2 2 2 0 0 0 2 2h.5M4.5 12H7a2 2 0 0 0 2-2V8"/></svg>',
             organizationProfile: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5 2.5 3.7v4.2c0 3.3 2.3 5.7 5.5 6.6 3.2-.9 5.5-3.3 5.5-6.6V3.7L8 1.5Z"/></svg>',
+            analytics: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13V9.5M6.2 13V6M9.8 13V8M13.5 13V3.5"/></svg>',
             audit: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg>'
         };
         var items = state.role === "PLATFORM_ADMIN" ? [
             { id: "overview", label: "Overview" },
-            { id: "organizations", label: "Organizations" }
+            { id: "organizations", label: "Organizations" },
+            { id: "analytics", label: "Analytics" }
         ] : [
             { id: "overview", label: "Overview" },
             { id: "routes", label: "Routes" },
+            { id: "analytics", label: "Analytics" },
             { id: "organizationProfile", label: "My organization" },
             { id: "audit", label: "Audit records" }
         ];
@@ -217,6 +234,7 @@
             overview: elements.overviewSection,
             organizations: elements.organizationsSection,
             routes: elements.routesSection,
+            analytics: elements.analyticsSection,
             organizationProfile: elements.organizationProfileSection,
             audit: elements.auditSection
         };
@@ -224,6 +242,7 @@
             overview: "Overview",
             organizations: "Organizations",
             routes: "Routes",
+            analytics: "Analytics",
             organizationProfile: "My organization",
             audit: "Audit records"
         };
@@ -249,6 +268,9 @@
             }
             else if(section === "organizationProfile") {
                 await loadTenantOrganization();
+            }
+            else if(section === "analytics") {
+                await loadAnalytics();
             }
             else if(section === "audit") {
                 await loadAudits();
@@ -858,6 +880,245 @@
         elements.auditTableBody.closest(".table-scroll").classList.toggle("hidden", state.audits.length === 0);
     }
 
+    function analyticsQueryString(extra) {
+        var params = new URLSearchParams();
+        var from = rangeStartIso(state.analyticsRange);
+        if(from) {
+            params.set("from", from);
+        }
+        if(extra) {
+            Object.keys(extra).forEach(function(key) {
+                if(extra[key] !== null && extra[key] !== undefined && extra[key] !== "") {
+                    params.set(key, extra[key]);
+                }
+            });
+        }
+        var qs = params.toString();
+        return qs ? "?" + qs : "";
+    }
+
+    function rangeStartIso(range) {
+        if(!range || range === "all") {
+            return null;
+        }
+        var now = new Date();
+        if(range === "24h") {
+            now.setHours(now.getHours() - 24);
+        }
+        else if(range === "7d") {
+            now.setDate(now.getDate() - 7);
+        }
+        else if(range === "30d") {
+            now.setDate(now.getDate() - 30);
+        }
+        return toLocalIso(now);
+    }
+
+    function toLocalIso(date) {
+        function pad(n) { return String(n).padStart(2, "0"); }
+        return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) +
+            "T" + pad(date.getHours()) + ":" + pad(date.getMinutes()) + ":" + pad(date.getSeconds());
+    }
+
+    function rangeOptionsHtml() {
+        var options = [
+            { value: "all", label: "All time" },
+            { value: "24h", label: "Last 24 hours" },
+            { value: "7d", label: "Last 7 days" },
+            { value: "30d", label: "Last 30 days" }
+        ];
+        return options.map(function(option) {
+            return '<option value="' + option.value + '"' +
+                (state.analyticsRange === option.value ? " selected" : "") + '>' +
+                option.label + '</option>';
+        }).join("");
+    }
+
+    function statusBadgeClass(code) {
+        if(code >= 500) { return "status-suspended"; }
+        if(code >= 400) { return "status-pending"; }
+        if(code >= 200) { return "status-active"; }
+        return "status-inactive";
+    }
+
+    async function loadAnalytics() {
+        elements.analyticsSection.innerHTML = loadingBlock("Loading analytics...");
+        var qs = analyticsQueryString();
+
+        if(state.role === "PLATFORM_ADMIN") {
+            var orgPromise = state.organizations.length ? Promise.resolve() : loadOrganizations(false);
+            var platformResults = await Promise.all([
+                api("/api/analytics/platform/summary" + qs, { baseUrl: ANALYTICS_BASE_URL }),
+                api("/api/analytics/platform/organizations" + qs, { baseUrl: ANALYTICS_BASE_URL }),
+                orgPromise
+            ]);
+            state.analyticsSummary = platformResults[0];
+            state.analyticsOrganizations = platformResults[1] || [];
+            renderPlatformAnalytics();
+        }
+        else {
+            var eventQs = analyticsQueryString({ routeId: state.analyticsRouteFilter, limit: 50 });
+            var tenantResults = await Promise.all([
+                api("/api/analytics/summary" + qs, { baseUrl: ANALYTICS_BASE_URL }),
+                api("/api/analytics/routes" + qs, { baseUrl: ANALYTICS_BASE_URL }),
+                api("/api/analytics/events" + eventQs, { baseUrl: ANALYTICS_BASE_URL })
+            ]);
+            state.analyticsSummary = tenantResults[0];
+            state.analyticsRoutes = tenantResults[1] || [];
+            state.analyticsEvents = tenantResults[2] || [];
+            renderTenantAnalytics();
+        }
+    }
+
+    function renderPlatformAnalytics() {
+        var summary = state.analyticsSummary || {
+            totalRequests: 0, successCount: 0, errorCount: 0,
+            errorRatePercent: 0, rateLimitedCount: 0, idempotencyReplayedCount: 0, avgDurationMs: 0
+        };
+        var orgMap = {};
+        state.organizations.forEach(function(org) {
+            orgMap[String(org.id)] = org;
+        });
+
+        var rows = state.analyticsOrganizations.map(function(item) {
+            var isUnmatched = item.organizationId === null || item.organizationId === undefined;
+            var org = isUnmatched ? null : orgMap[String(item.organizationId)];
+            var label = isUnmatched
+                ? '<div class="cell-primary"><strong>Unmatched traffic</strong><small>No active route (404)</small></div>'
+                : '<div class="cell-primary"><strong>' + escapeHtml(org ? org.name : "Organization #" + item.organizationId) +
+                  '</strong><small>' + escapeHtml(org ? "/" + org.slug : "ID " + item.organizationId) + '</small></div>';
+            var errorTone = item.errorCount > 0 ? "status-pending" : "status-active";
+            return '<tr>' +
+                '<td>' + label + '</td>' +
+                '<td class="cell-secondary">' + item.totalRequests + '</td>' +
+                '<td><span class="status ' + errorTone + '">' + item.errorCount + '</span></td>' +
+                '<td class="cell-secondary">' + item.rateLimitedCount + '</td>' +
+                '<td class="cell-secondary">' + item.idempotencyReplayedCount + '</td>' +
+                '<td class="cell-secondary align-right">' + item.avgDurationMs + ' ms</td>' +
+                '</tr>';
+        }).join("");
+
+        var tableHtml = state.analyticsOrganizations.length
+            ? '<div class="table-scroll"><table>' +
+              '<thead><tr><th>Organization</th><th>Requests</th><th>Errors</th><th>Rate limited</th><th>Replays</th><th class="align-right">Avg latency</th></tr></thead>' +
+              '<tbody>' + rows + '</tbody></table></div>'
+            : '<div class="empty-state"><strong>No traffic recorded yet</strong><span>Gateway metrics will appear here once requests flow through.</span></div>';
+
+        elements.analyticsSection.innerHTML =
+            '<div class="section-heading">' +
+            '<div><p class="eyebrow">PLATFORM HEALTH</p><h1>Gateway analytics</h1>' +
+            '<p class="muted">Global request volume, error rates, and tenant usage.</p></div>' +
+            '<div class="row-actions">' +
+            '<select id="analyticsRangeSelect" class="status-select" aria-label="Time range">' + rangeOptionsHtml() + '</select>' +
+            '<button id="refreshAnalyticsButton" class="button button-quiet" type="button">Refresh</button>' +
+            '</div></div>' +
+            '<div class="stats-grid">' +
+            statCard("Total requests", summary.totalRequests, summary.successCount + " SUCCEEDED") +
+            statCard("Error rate", summary.errorRatePercent + "%", summary.errorCount + " ERRORS", summary.errorCount > 0 ? "pending" : "active") +
+            statCard("Rate limited", summary.rateLimitedCount, "HTTP 429 BLOCKED", summary.rateLimitedCount > 0 ? "suspended" : "") +
+            statCard("Avg latency", summary.avgDurationMs + " ms", summary.idempotencyReplayedCount + " REPLAYS") +
+            '</div>' +
+            '<div class="table-card">' +
+            '<div class="panel-header"><h3>Traffic by organization</h3></div>' +
+            tableHtml + '</div>';
+
+        document.getElementById("analyticsRangeSelect").addEventListener("change", function(event) {
+            state.analyticsRange = event.target.value;
+            loadAnalytics().catch(handlePageError);
+        });
+        document.getElementById("refreshAnalyticsButton").addEventListener("click", function() {
+            loadAnalytics().catch(handlePageError);
+        });
+    }
+
+    function renderTenantAnalytics() {
+        var summary = state.analyticsSummary || {
+            totalRequests: 0, successCount: 0, errorCount: 0,
+            errorRatePercent: 0, rateLimitedCount: 0, idempotencyReplayedCount: 0, avgDurationMs: 0
+        };
+
+        var routeRows = state.analyticsRoutes.map(function(item) {
+            var errorTone = item.errorCount > 0 ? "status-pending" : "status-active";
+            return '<tr>' +
+                '<td><span class="path-code">' + escapeHtml(item.routeId) + '</span></td>' +
+                '<td class="cell-secondary">' + item.totalRequests + '</td>' +
+                '<td><span class="status ' + errorTone + '">' + item.errorCount + '</span></td>' +
+                '<td class="cell-secondary">' + item.rateLimitedCount + '</td>' +
+                '<td class="cell-secondary">' + item.idempotencyReplayedCount + '</td>' +
+                '<td class="cell-secondary align-right">' + item.avgDurationMs + ' ms</td>' +
+                '</tr>';
+        }).join("");
+
+        var routeTableHtml = state.analyticsRoutes.length
+            ? '<div class="table-scroll"><table>' +
+              '<thead><tr><th>Route</th><th>Requests</th><th>Errors</th><th>Rate limited</th><th>Replays</th><th class="align-right">Avg latency</th></tr></thead>' +
+              '<tbody>' + routeRows + '</tbody></table></div>'
+            : '<div class="empty-state"><strong>No route traffic yet</strong><span>Requests matching your routes will appear here.</span></div>';
+
+        var routeOptions = '<option value="">All routes</option>' + state.analyticsRoutes.map(function(item) {
+            return '<option value="' + escapeAttribute(item.routeId) + '"' +
+                (state.analyticsRouteFilter === item.routeId ? " selected" : "") + '>' +
+                escapeHtml(item.routeId) + '</option>';
+        }).join("");
+
+        var eventRows = state.analyticsEvents.map(function(ev) {
+            var tags = '<span class="policy-tag">' + escapeHtml(ev.outcome) + '</span>';
+            if(ev.idempotencyReplayed) {
+                tags += ' <span class="policy-tag">Replayed</span>';
+            }
+            return '<tr>' +
+                '<td><div class="cell-primary"><strong>' + escapeHtml(ev.method) + '</strong><small>' + escapeHtml(ev.path) + '</small></div></td>' +
+                '<td><span class="path-code">' + escapeHtml(ev.routeId || "—") + '</span></td>' +
+                '<td><span class="status ' + statusBadgeClass(ev.statusCode) + '">' + ev.statusCode + '</span></td>' +
+                '<td><div class="policy-tags">' + tags + '</div></td>' +
+                '<td class="cell-secondary">' + ev.durationMs + ' ms</td>' +
+                '<td class="cell-secondary">' + escapeHtml(ev.correlationId || "—") + '</td>' +
+                '<td class="cell-secondary align-right">' + formatDateTime(ev.occurredAt) + '</td>' +
+                '</tr>';
+        }).join("");
+
+        var eventTableHtml = state.analyticsEvents.length
+            ? '<div class="table-scroll"><table>' +
+              '<thead><tr><th>Request</th><th>Route</th><th>Status</th><th>Outcome</th><th>Latency</th><th>Correlation ID</th><th class="align-right">Time</th></tr></thead>' +
+              '<tbody>' + eventRows + '</tbody></table></div>'
+            : '<div class="empty-state"><strong>No recent requests</strong><span>No traffic events match the current filter.</span></div>';
+
+        elements.analyticsSection.innerHTML =
+            '<div class="section-heading">' +
+            '<div><p class="eyebrow">ROUTE OBSERVABILITY</p><h1>Traffic analytics</h1>' +
+            '<p class="muted">Per-route performance, errors, and recent requests for your organization.</p></div>' +
+            '<div class="row-actions">' +
+            '<select id="analyticsRangeSelect" class="status-select" aria-label="Time range">' + rangeOptionsHtml() + '</select>' +
+            '<button id="refreshAnalyticsButton" class="button button-quiet" type="button">Refresh</button>' +
+            '</div></div>' +
+            '<div class="stats-grid">' +
+            statCard("Total requests", summary.totalRequests, summary.successCount + " SUCCEEDED") +
+            statCard("Error rate", summary.errorRatePercent + "%", summary.errorCount + " ERRORS", summary.errorCount > 0 ? "pending" : "active") +
+            statCard("Rate limited", summary.rateLimitedCount, "HTTP 429 BLOCKED", summary.rateLimitedCount > 0 ? "suspended" : "") +
+            statCard("Avg latency", summary.avgDurationMs + " ms", summary.idempotencyReplayedCount + " REPLAYS") +
+            '</div>' +
+            '<div class="table-card" style="margin-bottom: 18px;">' +
+            '<div class="panel-header"><h3>Route breakdown</h3></div>' +
+            routeTableHtml + '</div>' +
+            '<div class="table-card">' +
+            '<div class="panel-header"><h3>Recent requests</h3>' +
+            '<select id="analyticsRouteSelect" class="status-select" aria-label="Filter by route">' + routeOptions + '</select>' +
+            '</div>' +
+            eventTableHtml + '</div>';
+
+        document.getElementById("analyticsRangeSelect").addEventListener("change", function(event) {
+            state.analyticsRange = event.target.value;
+            loadAnalytics().catch(handlePageError);
+        });
+        document.getElementById("analyticsRouteSelect").addEventListener("change", function(event) {
+            state.analyticsRouteFilter = event.target.value;
+            loadAnalytics().catch(handlePageError);
+        });
+        document.getElementById("refreshAnalyticsButton").addEventListener("click", function() {
+            loadAnalytics().catch(handlePageError);
+        });
+    }
+
     async function api(path, options) {
         options = options || {};
         var method = options.method || "GET";
@@ -872,7 +1133,8 @@
             headers["X-Correlation-ID"] = correlationId();
         }
 
-        var response = await fetch(path, {
+        var baseUrl = options.baseUrl || API_BASE_URL;
+        var response = await fetch(baseUrl + path, {
             method: method,
             headers: headers,
             body: options.body === undefined ? undefined : JSON.stringify(options.body)

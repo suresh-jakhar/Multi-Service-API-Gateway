@@ -1,13 +1,13 @@
 package io.api.management.service.Dto.requestDto;
 
 import io.api.management.service.Entity.OrganizationStatus;
+import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
-import lombok.NonNull;
 import lombok.Setter;
 
 @Getter
 @Setter
 public class OrganizationStatusRequest {
-    @NonNull
+    @NotNull
     private OrganizationStatus status;
 }

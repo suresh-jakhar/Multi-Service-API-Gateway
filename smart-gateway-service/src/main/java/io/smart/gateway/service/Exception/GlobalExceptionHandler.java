@@ -22,8 +22,7 @@ public class GlobalExceptionHandler {
                 exception.getStatus().value(),
                 exception.getMessage(),
                 correlationId,
-                LocalDateTime.now()
-        );
+                LocalDateTime.now());
 
         return ResponseEntity.status(exception.getStatus())
                 .header("X-Correlation-ID", correlationId)
@@ -31,8 +30,13 @@ public class GlobalExceptionHandler {
     }
 
     private String correlationId(HttpServletRequest request) {
+        Object attribute = request.getAttribute("X-Correlation-ID");
+        if(attribute instanceof String) {
+            return (String) attribute;
+        }
+
         String header = request.getHeader("X-Correlation-ID");
-        if(header == null || header.trim().isEmpty()) {
+        if (header == null || header.trim().isEmpty()) {
             return UUID.randomUUID().toString();
         }
         return header;

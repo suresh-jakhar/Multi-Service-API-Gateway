@@ -22,8 +22,8 @@ public class AuditService {
     }
 
     public void record(Organization organization, String action,
-                       String resourceType, String resourceId,
-                       long startedAt, String result, String details) {
+            String resourceType, String resourceId,
+            long startedAt, String result, String details) {
 
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
@@ -45,14 +45,16 @@ public class AuditService {
     }
 
     private String getCorrelationId() {
-        if(!(RequestContextHolder.getRequestAttributes()
-                instanceof ServletRequestAttributes)) {
+        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes)) {
             return null;
         }
 
-        HttpServletRequest request = ((ServletRequestAttributes)
-                RequestContextHolder.getRequestAttributes())
+        HttpServletRequest request = ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes())
                 .getRequest();
+        Object attribute = request.getAttribute("X-Correlation-ID");
+        if(attribute instanceof String) {
+            return (String) attribute;
+        }
         return request.getHeader("X-Correlation-ID");
     }
 }

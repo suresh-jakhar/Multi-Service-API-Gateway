@@ -1,14 +1,18 @@
 package io.api.management.service.event;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
-import tools.jackson.databind.ObjectMapper;
 
 @Component
 public class GatewayConfigurationKafkaPublisher {
+
+    private static final Logger log = LoggerFactory.getLogger(GatewayConfigurationKafkaPublisher.class);
 
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper objectMapper;
@@ -30,10 +34,16 @@ public class GatewayConfigurationKafkaPublisher {
 
         try {
             kafkaTemplate.send(topic, key, objectMapper.writeValueAsString(event))
-                    .whenComplete((result, exception) -> {});
+                    .whenComplete((result, exception) -> {
+                        if(exception != null) {
+                            log.error("Failed to publish gateway configuration event {} for key {}",
+                                    event.getEventId(), key, exception);
+                        }
+                    });
         }
         catch(Exception exception) {
-            System.out.println("Could not create Gateway configuration event " + event.getEventId());
+            log.error("Could not serialize gateway configuration event {} for key {}",
+                    event.getEventId(), key, exception);
         }
     }
 }

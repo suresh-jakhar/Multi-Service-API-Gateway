@@ -2,6 +2,7 @@
     "use strict";
 
     var SESSION_KEY = "gatekeeper-control-plane-session";
+    var API_BASE_URL = (window.GATEKEEPER_API_BASE_URL || "http://localhost:8081").replace(/\/+$/, "");
     var state = {
         token: null,
         username: null,
@@ -872,7 +873,7 @@
             headers["X-Correlation-ID"] = correlationId();
         }
 
-        var response = await fetch(path, {
+        var response = await fetch(API_BASE_URL + path, {
             method: method,
             headers: headers,
             body: options.body === undefined ? undefined : JSON.stringify(options.body)

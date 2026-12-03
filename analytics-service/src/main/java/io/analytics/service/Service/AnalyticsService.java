@@ -1,6 +1,7 @@
 package io.analytics.service.Service;
 
 import io.analytics.service.Dto.responseDto.AnalyticsSummaryResponse;
+import io.analytics.service.Dto.responseDto.OrganizationAnalyticsResponse;
 import io.analytics.service.Dto.responseDto.RouteAnalyticsResponse;
 import io.analytics.service.Dto.responseDto.TrafficEventResponse;
 import io.analytics.service.Entity.TrafficEventDocument;
@@ -116,6 +117,46 @@ public class AnalyticsService {
         return response;
     }
 
+    public List<OrganizationAnalyticsResponse> getOrganizationBreakdown(LocalDateTime from,
+                                                                        LocalDateTime to) {
+        Criteria criteria = buildCriteria(null, from, to, false);
+
+        GroupOperation group = Aggregation.group("organizationId")
+                .count().as("totalRequests")
+                .sum(ConditionalOperators.when(Criteria.where("statusCode").gte(400))
+                        .then(1).otherwise(0)).as("errorCount")
+                .sum(ConditionalOperators.when(Criteria.where("rateLimited").is(true))
+                        .then(1).otherwise(0)).as("rateLimitedCount")
+                .sum(ConditionalOperators.when(Criteria.where("idempotencyReplayed").is(true))
+                        .then(1).otherwise(0)).as("idempotencyReplayedCount")
+                .avg("durationMs").as("avgDurationMs");
+
+        Aggregation aggregation = Aggregation.newAggregation(
+                Aggregation.match(criteria),
+                group,
+                Aggregation.sort(Sort.Direction.DESC, "totalRequests")
+        );
+
+        AggregationResults<Document> results =
+                mongoTemplate.aggregate(aggregation, COLLECTION_NAME, Document.class);
+
+        List<OrganizationAnalyticsResponse> response = new ArrayList<OrganizationAnalyticsResponse>();
+        for(Document doc : results.getMappedResults()) {
+            Object rawOrgId = doc.get("_id");
+            Long orgId = rawOrgId instanceof Number ? ((Number) rawOrgId).longValue() : null;
+            response.add(new OrganizationAnalyticsResponse(
+                    orgId,
+                    toLong(doc.get("totalRequests")),
+                    toLong(doc.get("errorCount")),
+                    toLong(doc.get("rateLimitedCount")),
+                    toLong(doc.get("idempotencyReplayedCount")),
+                    round2(toDouble(doc.get("avgDurationMs")))
+            ));
+        }
+
+        return response;
+    }
+
     public List<TrafficEventResponse> getRecentEvents(Long organizationId,
                                                       String routeId,
                                                       LocalDateTime from,
@@ -125,6 +166,7 @@ public class AnalyticsService {
         Pageable pageable = PageRequest.of(0, effectiveLimit);
         boolean hasRoute = routeId != null && !routeId.trim().isEmpty();
         boolean hasRange = from != null || to != null;
+        String normalizedRoute = hasRoute ? routeId.trim() : null;
 
         List<TrafficEventDocument> documents;
         if(hasRange) {
@@ -133,7 +175,7 @@ public class AnalyticsService {
             if(hasRoute) {
                 documents = trafficEventRepository
                         .findAllByOrganizationIdAndRouteIdAndOccurredAtBetweenOrderByOccurredAtDesc(
-                                organizationId, routeId.trim(), effectiveFrom, effectiveTo, pageable);
+                                organizationId, normalizedRoute, effectiveFrom, effectiveTo, pageable);
             }
             else {
                 documents = trafficEventRepository
@@ -144,7 +186,7 @@ public class AnalyticsService {
         else if(hasRoute) {
             documents = trafficEventRepository
                     .findAllByOrganizationIdAndRouteIdOrderByOccurredAtDesc(
-                            organizationId, routeId.trim(), pageable);
+                            organizationId, normalizedRoute, pageable);
         }
         else {
             documents = trafficEventRepository
@@ -163,8 +205,10 @@ public class AnalyticsService {
                                    LocalDateTime to,
                                    boolean requireRouteId) {
         List<Criteria> filters = new ArrayList<Criteria>();
-        filters.add(Criteria.where("organizationId").is(organizationId));
 
+        if(organizationId != null) {
+            filters.add(Criteria.where("organizationId").is(organizationId));
+        }
         if(requireRouteId) {
             filters.add(Criteria.where("routeId").ne(null));
         }
@@ -178,6 +222,9 @@ public class AnalyticsService {
             filters.add(Criteria.where("occurredAt").lte(to));
         }
 
+        if(filters.isEmpty()) {
+            return new Criteria();
+        }
         return new Criteria().andOperator(filters.toArray(new Criteria[0]));
     }
 

@@ -30,7 +30,9 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/health", "/api/auth/login").permitAll()
-                        .anyRequest().authenticated())
+                        .requestMatchers("/api/platform/**").hasRole("PLATFORM_ADMIN")
+                        .anyRequest().authenticated()
+                )
                 .oauth2ResourceServer(resourceServer -> resourceServer.jwt(jwt ->
                         jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())));
 

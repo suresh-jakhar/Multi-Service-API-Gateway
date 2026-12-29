@@ -3,6 +3,7 @@ package io.api.management.service.Service;
 import io.api.management.service.Dto.requestDto.OrganizationRequest;
 import io.api.management.service.Dto.requestDto.OrganizationStatusRequest;
 import io.api.management.service.Dto.requestDto.TenantAdminRequest;
+import io.api.management.service.Dto.requestDto.TenantOrganizationRequest;
 import io.api.management.service.Dto.responseDto.OrganizationResponse;
 import io.api.management.service.Dto.responseDto.TenantAdminResponse;
 import io.api.management.service.Entity.ManagementUser;
@@ -30,14 +31,17 @@ public class OrganizationService {
     private final ManagementUserRepository managementUserRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final TenantContext tenantContext;
 
     public OrganizationService(OrganizationRepository organizationRepository,
                                ManagementUserRepository managementUserRepository,
-                               RoleRepository roleRepository, PasswordEncoder passwordEncoder) {
+                               RoleRepository roleRepository, PasswordEncoder passwordEncoder,
+                               TenantContext tenantContext) {
         this.organizationRepository = organizationRepository;
         this.managementUserRepository = managementUserRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
+        this.tenantContext = tenantContext;
     }
 
     @Transactional
@@ -115,6 +119,7 @@ public class OrganizationService {
         organization.setUpdatedAt(LocalDateTime.now());
     }
 
+    //tenant admin crud
 
     @Transactional
     public TenantAdminResponse createTenantAdmin(Long organizationId, TenantAdminRequest request) {
@@ -210,4 +215,29 @@ public class OrganizationService {
             }
         }
     }
+
+    //methods for tenant
+    @Transactional
+    public OrganizationResponse updateOwnOrganization(TenantOrganizationRequest request) {
+        long startedAt = System.nanoTime();
+
+        Organization organization = tenantContext.getOrganization();
+
+        if(!organization.getName().equalsIgnoreCase(request.getName())
+                && organizationRepository.existsByNameIgnoreCase(request.getName())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Organization name already exists");
+        }
+
+        organization.setName(request.getName());
+        organization.setUpdatedAt(LocalDateTime.now());
+
+        return OrganizationResponse.from(organization);
+    }
+
+    @Transactional(readOnly = true)
+    public OrganizationResponse getOwnOrganization() {
+        return OrganizationResponse.from(tenantContext.getOrganization());
+    }
+
+
 }

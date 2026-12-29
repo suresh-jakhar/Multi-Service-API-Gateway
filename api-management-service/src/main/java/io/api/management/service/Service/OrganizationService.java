@@ -2,9 +2,13 @@ package io.api.management.service.Service;
 
 import io.api.management.service.Dto.requestDto.OrganizationRequest;
 import io.api.management.service.Dto.requestDto.OrganizationStatusRequest;
+import io.api.management.service.Dto.requestDto.TenantAdminRequest;
 import io.api.management.service.Dto.responseDto.OrganizationResponse;
+import io.api.management.service.Dto.responseDto.TenantAdminResponse;
+import io.api.management.service.Entity.ManagementUser;
 import io.api.management.service.Entity.Organization;
 import io.api.management.service.Entity.OrganizationStatus;
+import io.api.management.service.Entity.Role;
 import io.api.management.service.Exception.ApiException;
 import io.api.management.service.Repository.ManagementUserRepository;
 import io.api.management.service.Repository.OrganizationRepository;
@@ -110,6 +114,77 @@ public class OrganizationService {
         organization.setDeletedAt(LocalDateTime.now());
         organization.setUpdatedAt(LocalDateTime.now());
     }
+
+
+    @Transactional
+    public TenantAdminResponse createTenantAdmin(Long organizationId, TenantAdminRequest request) {
+        long startedAt = System.nanoTime();
+        Organization organization = getOrganization(organizationId);
+
+        if(managementUserRepository.findByOrganizationId(organizationId).isPresent()) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "This organization already has a tenant administrator");
+        }
+
+        if(managementUserRepository.existsByUsername(request.getUsername())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Username already exists");
+        }
+
+        Role role = roleRepository.findByName("TENANT_ADMIN")
+                .orElseThrow(() -> new ApiException(HttpStatus.INTERNAL_SERVER_ERROR,
+                        "TENANT_ADMIN role is missing"));
+
+        ManagementUser user = new ManagementUser();
+        user.setOrganization(organization);
+        user.setRole(role);
+        user.setUsername(request.getUsername());
+        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        user.setEnabled(request.isEnabled());
+        user.setCreatedAt(LocalDateTime.now());
+        user.setUpdatedAt(LocalDateTime.now());
+        managementUserRepository.save(user);
+
+        return TenantAdminResponse.from(user);
+    }
+
+    @Transactional(readOnly = true)
+    public TenantAdminResponse getTenantAdmin(Long organizationId) {
+        return TenantAdminResponse.from(getTenantAdminEntity(organizationId));
+    }
+
+    @Transactional
+    public TenantAdminResponse updateTenantAdmin(Long organizationId, TenantAdminRequest request) {
+        long startedAt = System.nanoTime();
+        ManagementUser user = getTenantAdminEntity(organizationId);
+
+        if(!user.getUsername().equals(request.getUsername())
+                && managementUserRepository.existsByUsername(request.getUsername())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Username already exists");
+        }
+
+        user.setUsername(request.getUsername());
+        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        user.setEnabled(request.isEnabled());
+        user.setUpdatedAt(LocalDateTime.now());
+
+        return TenantAdminResponse.from(user);
+    }
+
+    @Transactional
+    public void deleteTenantAdmin(Long organizationId) {
+        long startedAt = System.nanoTime();
+
+        ManagementUser user = getTenantAdminEntity(organizationId);
+
+        managementUserRepository.delete(user);
+    }
+
+    private ManagementUser getTenantAdminEntity(Long organizationId) {
+        getOrganization(organizationId);
+        return managementUserRepository.findByOrganizationId(organizationId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Tenant administrator not found"));
+    }
+
 
     private Organization getOrganization(Long id) {
         return organizationRepository.findByIdAndStatusNot(id, OrganizationStatus.DELETED)

@@ -2,7 +2,9 @@ package io.api.management.service.Controller;
 
 import io.api.management.service.Dto.requestDto.OrganizationRequest;
 import io.api.management.service.Dto.requestDto.OrganizationStatusRequest;
+import io.api.management.service.Dto.requestDto.TenantAdminRequest;
 import io.api.management.service.Dto.responseDto.OrganizationResponse;
+import io.api.management.service.Dto.responseDto.TenantAdminResponse;
 import io.api.management.service.Service.OrganizationService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -57,6 +59,31 @@ public class PlatformOrganizationController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         organizationService.delete(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    // CRUD --> Tenant Admins
+    @PostMapping("/{organizationId}/tenant-admin")
+    public ResponseEntity<TenantAdminResponse> createTenantAdmin(@PathVariable Long organizationId,
+                                                                 @Valid @RequestBody TenantAdminRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(organizationService.createTenantAdmin(organizationId, request));
+    }
+
+    @GetMapping("/{organizationId}/tenant-admin")
+    public ResponseEntity<TenantAdminResponse> getTenantAdmin(@PathVariable Long organizationId) {
+        return ResponseEntity.ok(organizationService.getTenantAdmin(organizationId));
+    }
+
+    @PutMapping("/{organizationId}/tenant-admin")
+    public ResponseEntity<TenantAdminResponse> updateTenantAdmin(@PathVariable Long organizationId,
+                                                                 @Valid @RequestBody TenantAdminRequest request) {
+        return ResponseEntity.ok(organizationService.updateTenantAdmin(organizationId, request));
+    }
+
+    @DeleteMapping("/{organizationId}/tenant-admin")
+    public ResponseEntity<Void> deleteTenantAdmin(@PathVariable Long organizationId) {
+        organizationService.deleteTenantAdmin(organizationId);
         return ResponseEntity.noContent().build();
     }
 

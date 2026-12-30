@@ -3,11 +3,13 @@ package io.api.management.service.Service;
 import io.api.management.service.Dto.requestDto.HeaderRuleRequest;
 import io.api.management.service.Dto.requestDto.RouteRequest;
 import io.api.management.service.Dto.requestDto.RouteStatusRequest;
+import io.api.management.service.Dto.responseDto.AuditRecordResponse;
 import io.api.management.service.Dto.responseDto.RouteResponse;
 import io.api.management.service.Dto.responseDto.RouteVersionResponse;
 import io.api.management.service.Entity.*;
 import io.api.management.service.Exception.ApiException;
 import io.api.management.service.Repository.ApiRouteRepository;
+import io.api.management.service.Repository.ControlPlaneAuditRecordRepository;
 import io.api.management.service.Repository.RouteConfigurationVersionRepository;
 import org.springframework.stereotype.Service;
 
@@ -31,15 +33,21 @@ public class RouteService {
     private final TenantContext tenantContext;
     private final ObjectMapper objectMapper;
     private final RouteConfigurationVersionRepository versionRepository;
+    private final AuditService auditService;
+    private final ControlPlaneAuditRecordRepository auditRecordRepository;
 
     public RouteService(ApiRouteRepository apiRouteRepository,
                         RouteConfigurationVersionRepository versionRepository,
                         TenantContext tenantContext,
-                        ObjectMapper objectMapper) {
+                        ObjectMapper objectMapper,
+                        AuditService auditService,
+                        ControlPlaneAuditRecordRepository auditRecordRepository) {
         this.apiRouteRepository = apiRouteRepository;
         this.tenantContext = tenantContext;
         this.objectMapper = objectMapper;
         this.versionRepository = versionRepository;
+        this.auditService = auditService;
+        this.auditRecordRepository = auditRecordRepository;
     }
 
     @Transactional
@@ -61,6 +69,8 @@ public class RouteService {
         apiRouteRepository.save(route);
 
         saveVersion(route,"CREATED");
+        auditService.record(organization, "CREATE_ROUTE", "ROUTE", route.getRouteId(),
+                startedAt, "Route created");
 
         return RouteResponse.from(route);
     }
@@ -95,6 +105,8 @@ public class RouteService {
         apply(route, request);
 
         saveVersion(route,"UPDATED");
+        auditService.record(organization, "UPDATE_ROUTE", "ROUTE", route.getRouteId(),
+                startedAt, "Route configuration updated");
 
         return RouteResponse.from(route);
     }
@@ -113,6 +125,8 @@ public class RouteService {
         String action = request.getActive() ? "ACTIVATE_ROUTE" : "DEACTIVATE_ROUTE";
 
         saveVersion(route,changeType);
+        auditService.record(organization, action, "ROUTE", route.getRouteId(),
+                startedAt, "Route " + changeType.toLowerCase(Locale.ENGLISH));
 
         return RouteResponse.from(route);
     }
@@ -127,6 +141,8 @@ public class RouteService {
         route.setUpdatedAt(LocalDateTime.now());
 
         saveVersion(route,"DELETED");
+        auditService.record(organization, "DELETE_ROUTE", "ROUTE", route.getRouteId(),
+                startedAt, "Route deleted");
         apiRouteRepository.delete(route);
     }
 
@@ -256,6 +272,21 @@ public class RouteService {
 
         for(RouteConfigurationVersion version : versions) {
             response.add(RouteVersionResponse.from(version));
+        }
+        return response;
+    }
+
+    @Transactional(readOnly = true)
+    public List<AuditRecordResponse> getAuditRecords() {
+        Organization organization = tenantContext.getOrganization();
+
+        List<AuditRecordResponse> response = new ArrayList<AuditRecordResponse>();
+
+        List<ControlPlaneAuditRecord> records = auditRecordRepository
+                .findAllByOrganizationIdOrderByCreatedAtDesc(organization.getId());
+
+        for(ControlPlaneAuditRecord record : records) {
+            response.add(AuditRecordResponse.from(record));
         }
         return response;
     }

@@ -2,6 +2,7 @@ package io.api.management.service.Controller;
 
 import io.api.management.service.Dto.requestDto.RouteRequest;
 import io.api.management.service.Dto.requestDto.RouteStatusRequest;
+import io.api.management.service.Dto.responseDto.AuditRecordResponse;
 import io.api.management.service.Dto.responseDto.RouteResponse;
 import io.api.management.service.Dto.responseDto.RouteVersionResponse;
 import io.api.management.service.Service.RouteService;
@@ -68,5 +69,9 @@ public class TenantRouteController {
     public ResponseEntity<List<RouteVersionResponse>> getVersions(
             @PathVariable String routeId) {
         return ResponseEntity.ok(routeService.getVersions(routeId));
+    }
+    @GetMapping("/audit-records")
+    public ResponseEntity<List<AuditRecordResponse>> getAuditRecords() {
+        return ResponseEntity.ok(routeService.getAuditRecords());
     }
 }

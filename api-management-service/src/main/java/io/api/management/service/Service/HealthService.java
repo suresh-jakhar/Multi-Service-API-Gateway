@@ -1,12 +1,16 @@
 package io.api.management.service.Service;
 
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 @RequiredArgsConstructor
 @Service
 public class HealthService {
+
+    private static final Logger log = LoggerFactory.getLogger(HealthService.class);
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -19,7 +23,7 @@ public class HealthService {
                 databaseStatus = "UP";
             }
         }catch (Exception e){
-            System.out.println("MySQL health check failed" + e.getMessage());
+            log.warn("MySQL health check failed: {}", e.getMessage());
         }
 
         return databaseStatus;

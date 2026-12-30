@@ -3,6 +3,7 @@ package io.api.management.service.Controller;
 import io.api.management.service.Dto.requestDto.RouteRequest;
 import io.api.management.service.Dto.requestDto.RouteStatusRequest;
 import io.api.management.service.Dto.responseDto.RouteResponse;
+import io.api.management.service.Dto.responseDto.RouteVersionResponse;
 import io.api.management.service.Service.RouteService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -63,4 +64,9 @@ public class TenantRouteController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/route-versions/{routeId}")
+    public ResponseEntity<List<RouteVersionResponse>> getVersions(
+            @PathVariable String routeId) {
+        return ResponseEntity.ok(routeService.getVersions(routeId));
+    }
 }

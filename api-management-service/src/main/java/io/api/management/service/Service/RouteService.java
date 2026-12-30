@@ -30,6 +30,7 @@ public class RouteService {
     private final ApiRouteRepository apiRouteRepository;
     private final TenantContext tenantContext;
     private final ObjectMapper objectMapper;
+    private final RouteConfigurationVersionRepository versionRepository;
 
     public RouteService(ApiRouteRepository apiRouteRepository,
                         RouteConfigurationVersionRepository versionRepository,
@@ -38,6 +39,7 @@ public class RouteService {
         this.apiRouteRepository = apiRouteRepository;
         this.tenantContext = tenantContext;
         this.objectMapper = objectMapper;
+        this.versionRepository = versionRepository;
     }
 
     @Transactional
@@ -58,6 +60,7 @@ public class RouteService {
         apply(route, request);
         apiRouteRepository.save(route);
 
+        saveVersion(route,"CREATED");
 
         return RouteResponse.from(route);
     }
@@ -91,6 +94,8 @@ public class RouteService {
 
         apply(route, request);
 
+        saveVersion(route,"UPDATED");
+
         return RouteResponse.from(route);
     }
 
@@ -107,6 +112,7 @@ public class RouteService {
         String changeType = request.getActive() ? "ACTIVATED" : "DEACTIVATED";
         String action = request.getActive() ? "ACTIVATE_ROUTE" : "DEACTIVATE_ROUTE";
 
+        saveVersion(route,changeType);
 
         return RouteResponse.from(route);
     }
@@ -120,7 +126,7 @@ public class RouteService {
         route.setConfigurationVersion(route.getConfigurationVersion() + 1);
         route.setUpdatedAt(LocalDateTime.now());
 
-
+        saveVersion(route,"DELETED");
         apiRouteRepository.delete(route);
     }
 
@@ -225,6 +231,31 @@ public class RouteService {
         List<RouteResponse> response = new ArrayList<RouteResponse>();
         for(ApiRoute route : routes) {
             response.add(RouteResponse.from(route));
+        }
+        return response;
+    }
+
+    private void saveVersion(ApiRoute route, String changeType) {
+        RouteConfigurationVersion version = new RouteConfigurationVersion();
+        version.setOrganization(route.getOrganization());
+        version.setRouteId(route.getRouteId());
+        version.setVersionNumber(route.getConfigurationVersion());
+        version.setChangeType(changeType);
+        version.setConfigurationSnapshot(objectMapper.writeValueAsString(RouteResponse.from(route)));
+        version.setCreatedAt(LocalDateTime.now());
+        versionRepository.save(version);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RouteVersionResponse> getVersions(String routeId) {
+        Organization organization = tenantContext.getOrganization();
+
+        List<RouteVersionResponse> response = new ArrayList<RouteVersionResponse>();
+        List<RouteConfigurationVersion> versions = versionRepository
+                .findAllByOrganizationIdAndRouteIdOrderByVersionNumberDesc(organization.getId(), routeId);
+
+        for(RouteConfigurationVersion version : versions) {
+            response.add(RouteVersionResponse.from(version));
         }
         return response;
     }

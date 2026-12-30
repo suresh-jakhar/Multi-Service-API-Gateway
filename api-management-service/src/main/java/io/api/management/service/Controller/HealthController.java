@@ -2,7 +2,6 @@ package io.api.management.service.Controller;
 
 import io.api.management.service.Dto.responseDto.HealthResponse;
 import io.api.management.service.Service.HealthService;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;

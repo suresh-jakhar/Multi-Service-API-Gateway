@@ -11,6 +11,7 @@ import io.api.management.service.Exception.ApiException;
 import io.api.management.service.Repository.ApiRouteRepository;
 import io.api.management.service.Repository.ControlPlaneAuditRecordRepository;
 import io.api.management.service.Repository.RouteConfigurationVersionRepository;
+import io.api.management.service.event.GatewayConfigurationEventService;
 import org.springframework.stereotype.Service;
 
 import org.springframework.http.HttpMethod;
@@ -35,19 +36,21 @@ public class RouteService {
     private final RouteConfigurationVersionRepository versionRepository;
     private final AuditService auditService;
     private final ControlPlaneAuditRecordRepository auditRecordRepository;
+    private final GatewayConfigurationEventService configurationEventService;
 
     public RouteService(ApiRouteRepository apiRouteRepository,
                         RouteConfigurationVersionRepository versionRepository,
                         TenantContext tenantContext,
                         ObjectMapper objectMapper,
                         AuditService auditService,
-                        ControlPlaneAuditRecordRepository auditRecordRepository) {
+                        ControlPlaneAuditRecordRepository auditRecordRepository, GatewayConfigurationEventService configurationEventService) {
         this.apiRouteRepository = apiRouteRepository;
         this.tenantContext = tenantContext;
         this.objectMapper = objectMapper;
         this.versionRepository = versionRepository;
         this.auditService = auditService;
         this.auditRecordRepository = auditRecordRepository;
+        this.configurationEventService = configurationEventService;
     }
 
     @Transactional
@@ -71,6 +74,9 @@ public class RouteService {
         saveVersion(route,"CREATED");
         auditService.record(organization, "CREATE_ROUTE", "ROUTE", route.getRouteId(),
                 startedAt, "Route created");
+
+        configurationEventService.publish("CREATED" , organization.getId(),
+                route.getRouteId(), route.getConfigurationVersion());
 
         return RouteResponse.from(route);
     }
@@ -108,6 +114,8 @@ public class RouteService {
         auditService.record(organization, "UPDATE_ROUTE", "ROUTE", route.getRouteId(),
                 startedAt, "Route configuration updated");
 
+        configurationEventService.publish("UPDATED" , organization.getId(),
+                route.getRouteId(), route.getConfigurationVersion());
         return RouteResponse.from(route);
     }
 
@@ -128,6 +136,9 @@ public class RouteService {
         auditService.record(organization, action, "ROUTE", route.getRouteId(),
                 startedAt, "Route " + changeType.toLowerCase(Locale.ENGLISH));
 
+        configurationEventService.publish(changeType , organization.getId(),
+                route.getRouteId(), route.getConfigurationVersion());
+
         return RouteResponse.from(route);
     }
 
@@ -143,6 +154,9 @@ public class RouteService {
         saveVersion(route,"DELETED");
         auditService.record(organization, "DELETE_ROUTE", "ROUTE", route.getRouteId(),
                 startedAt, "Route deleted");
+
+        configurationEventService.publish("DELETED" , organization.getId(),
+                route.getRouteId(), route.getConfigurationVersion());
         apiRouteRepository.delete(route);
     }
 

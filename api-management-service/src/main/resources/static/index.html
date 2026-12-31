@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Multi-Service-API-Gateway API Management control plane">
+    <title>Multi-Service-API-Gateway Control Plane</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+<main id="loginView" class="login-shell">
+    <section class="login-story">
+        <header class="story-topbar">
+            <a class="brand brand-large" href="/">
+                <span>Multi-Service-API-Gateway</span>
+            </a>
+            <a class="repo-link" href="https://github.com/suresh-jakhar/Multi-Service-API-Gateway" target="_blank" rel="noopener noreferrer" aria-label="View Multi-Service-API-Gateway on GitHub">
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+                <span>GitHub</span>
+                <span aria-hidden="true">↗</span>
+            </a>
+        </header>
+
+        <div class="story-copy">
+            <h1>One control plane.<br><span>Every route, policy &amp; tenant.</span></h1>
+            <p class="story-lead">Dynamic reverse proxying, route-level security, and distributed rate limiting for multi-tenant microservices.</p>
+
+            <div class="capability-grid" aria-label="Core gateway capabilities">
+                <article class="capability-item">
+                    <div class="capability-head">
+                        <span class="capability-icon" aria-hidden="true">
+                            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="3" cy="4" r="1.5"/><circle cx="3" cy="12" r="1.5"/><circle cx="13" cy="8" r="1.5"/><path d="M4.5 4H7a2 2 0 0 1 2 2v0a2 2 0 0 0 2 2h.5M4.5 12H7a2 2 0 0 0 2-2V8"/></svg>
+                        </span>
+                        <span class="capability-index">01 / ROUTING</span>
+                    </div>
+                    <strong>Dynamic Routing &amp; Reverse Proxy</strong>
+                    <p>Path matching, upstream targets, timeouts, and versioned header rules.</p>
+                </article>
+                <article class="capability-item">
+                    <div class="capability-head">
+                        <span class="capability-icon" aria-hidden="true">
+                            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5 2.5 3.7v4.2c0 3.3 2.3 5.7 5.5 6.6 3.2-.9 5.5-3.3 5.5-6.6V3.7L8 1.5Z"/><path d="m5.8 8.2 1.5 1.5 3-3"/></svg>
+                        </span>
+                        <span class="capability-index">02 / SECURITY</span>
+                    </div>
+                    <strong>Auth &amp; Route-Level Authorization</strong>
+                    <p>Scoped JWT tenant isolation with granular per-route access control.</p>
+                </article>
+                <article class="capability-item">
+                    <div class="capability-head">
+                        <span class="capability-icon" aria-hidden="true">
+                            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 9h3l1.8-5 2.6 8 1.8-4.5 1.3 1.5h2.5"/></svg>
+                        </span>
+                        <span class="capability-index">03 / TRAFFIC</span>
+                    </div>
+                    <strong>Redis-Based Rate Limiting</strong>
+                    <p>Distributed per-route throttling and idempotency guards for safe retries.</p>
+                </article>
+                <article class="capability-item">
+                    <div class="capability-head">
+                        <span class="capability-icon" aria-hidden="true">
+                            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 13V9.5M6.2 13V6M9.8 13V8M13.5 13V3.5"/></svg>
+                        </span>
+                        <span class="capability-index">04 / OBSERVABILITY</span>
+                    </div>
+                    <strong>Analytics &amp; Audit Trails</strong>
+                    <p>Correlation IDs, mutation history, and latency visibility per tenant.</p>
+                </article>
+            </div>
+        </div>
+
+        <footer class="story-footer">
+            <a class="footer-link" href="https://github.com/suresh-jakhar/Multi-Service-API-Gateway" target="_blank" rel="noopener noreferrer">suresh-jakhar/Multi-Service-API-Gateway ↗</a>
+        </footer>
+    </section>
+
+    <section class="login-panel">
+        <form id="loginForm" class="login-card">
+            <div>
+                <p class="eyebrow">CONTROL PLANE ACCESS</p>
+                <h2>Welcome back</h2>
+                <p class="muted">Sign in with a management account.</p>
+            </div>
+
+            <label class="field">
+                <span>Username</span>
+                <input id="loginUsername" name="username" autocomplete="username" placeholder="platform-admin" required>
+            </label>
+
+            <label class="field">
+                <span>Password</span>
+                <span class="password-wrap">
+                    <input id="loginPassword" name="password" type="password" autocomplete="current-password"
+                           placeholder="Enter password" required>
+                    <button id="togglePassword" class="text-button" type="button">Show</button>
+                </span>
+            </label>
+
+            <p id="loginError" class="form-error hidden"></p>
+            <button id="loginButton" class="button button-primary button-wide" type="submit">
+                <span>Sign in</span><span aria-hidden="true">→</span>
+            </button>
+
+            <div class="demo-access">
+                <span>Demo shortcuts</span>
+                <div>
+                    <button type="button" class="chip demo-login" data-username="platform-admin" data-password="platform123">Platform</button>
+                    <button type="button" class="chip demo-login" data-username="foodfast_admin" data-password="foodfast123">FoodFast</button>
+                    <button type="button" class="chip demo-login" data-username="quickshop_admin" data-password="quickshop123">QuickShop</button>
+                </div>
+            </div>
+        </form>
+    </section>
+</main>
+
+<div id="dashboardView" class="app-shell hidden">
+    <aside class="sidebar">
+        <nav id="mainNavigation" class="navigation" aria-label="Main navigation"></nav>
+
+        <div class="sidebar-user">
+            <div class="sidebar-user-info">
+                <strong id="sidebarUsername">platform-admin</strong>
+                <span id="sidebarRole">Platform admin</span>
+            </div>
+            <button id="logoutButton" class="signout-button" type="button" title="Sign out" aria-label="Sign out">
+                <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5H3.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1H6"/><path d="M10.5 11.2 13.7 8l-3.2-3.2"/><path d="M13.5 8H6"/></svg>
+            </button>
+        </div>
+    </aside>
+
+    <div class="workspace">
+        <header class="topbar">
+            <button id="mobileMenuButton" class="icon-button mobile-menu" type="button" aria-label="Open menu">☰</button>
+            <div>
+                <p class="eyebrow">MULTI-SERVICE-API-GATEWAY / <span id="breadcrumbRole">PLATFORM</span></p>
+                <h2 id="pageTitle">Overview</h2>
+            </div>
+        </header>
+
+        <div id="pageContent" class="page-content">
+            <section id="overviewSection" class="page-section"></section>
+
+            <section id="organizationsSection" class="page-section hidden">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">TENANT DIRECTORY</p>
+                        <h1>Organizations</h1>
+                        <p class="muted">Provision tenants, control status and manage their administrator.</p>
+                    </div>
+                    <button id="createOrganizationButton" class="button button-primary" type="button">+ New organization</button>
+                </div>
+                <div class="table-card">
+                    <div class="table-toolbar">
+                        <label class="search-field">
+                            <span aria-hidden="true">⌕</span>
+                            <input id="organizationSearch" placeholder="Search name or slug">
+                        </label>
+                        <button id="refreshOrganizationsButton" class="button button-quiet" type="button">Refresh</button>
+                    </div>
+                    <div class="table-scroll">
+                        <table>
+                            <thead><tr><th>Organization</th><th>Slug</th><th>Status</th><th>Created</th><th class="align-right">Actions</th></tr></thead>
+                            <tbody id="organizationsTableBody"></tbody>
+                        </table>
+                    </div>
+                    <div id="organizationsEmpty" class="empty-state hidden">
+                        <strong>No organizations yet</strong>
+                        <span>Create FoodFast or QuickShop to begin.</span>
+                    </div>
+                </div>
+            </section>
+
+            <section id="routesSection" class="page-section hidden">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">GATEWAY CONFIGURATION</p>
+                        <h1>Routes</h1>
+                        <p class="muted">Routing, traffic controls and transformations for your organization.</p>
+                    </div>
+                    <button id="createRouteButton" class="button button-primary" type="button">+ New route</button>
+                </div>
+                <div class="table-card">
+                    <div class="table-toolbar">
+                        <label class="search-field">
+                            <span aria-hidden="true">⌕</span>
+                            <input id="routeSearch" placeholder="Search route ID, name or path">
+                        </label>
+                        <button id="refreshRoutesButton" class="button button-quiet" type="button">Refresh</button>
+                    </div>
+                    <div class="table-scroll">
+                        <table>
+                            <thead><tr><th>Route</th><th>Public path</th><th>Policies</th><th>Status</th><th>Version</th><th class="align-right">Actions</th></tr></thead>
+                            <tbody id="routesTableBody"></tbody>
+                        </table>
+                    </div>
+                    <div id="routesEmpty" class="empty-state hidden">
+                        <strong>No routes configured</strong>
+                        <span>Create the first route for this tenant.</span>
+                    </div>
+                </div>
+            </section>
+
+            <section id="organizationProfileSection" class="page-section hidden">
+                <div class="section-heading">
+                    <div>
+                        <h1>My organization</h1>
+                        <p class="muted">Tenant identity and display settings.</p>
+                    </div>
+                </div>
+                <div id="tenantOrganizationCard" class="profile-settings"></div>
+            </section>
+
+            <section id="auditSection" class="page-section hidden">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">OPERATOR HISTORY</p>
+                        <h1>Audit records</h1>
+                        <p class="muted">A chronological record of control-plane changes.</p>
+                    </div>
+                    <button id="refreshAuditButton" class="button button-quiet" type="button">Refresh</button>
+                </div>
+                <div class="table-card">
+                    <div class="table-scroll">
+                        <table>
+                            <thead><tr><th>Action</th><th>Resource</th><th>Actor</th><th>Result</th><th>Correlation ID</th><th>Time</th></tr></thead>
+                            <tbody id="auditTableBody"></tbody>
+                        </table>
+                    </div>
+                    <div id="auditEmpty" class="empty-state hidden">
+                        <strong>No audit records</strong><span>Changes made from this panel will appear here.</span>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+
+<dialog id="organizationDialog" class="modal">
+    <form id="organizationForm" class="modal-card">
+        <div class="modal-header">
+            <div><p class="eyebrow">PLATFORM OPERATION</p><h2 id="organizationDialogTitle">New organization</h2></div>
+            <button class="icon-button close-dialog" type="button" aria-label="Close">×</button>
+        </div>
+        <input id="organizationId" type="hidden">
+        <div class="form-grid">
+            <label class="field form-span"><span>Name</span><input id="organizationName" maxlength="150" placeholder="FoodFast" required></label>
+            <label class="field form-span"><span>Slug</span><input id="organizationSlug" maxlength="100" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="foodfast" required><small>Lowercase letters, numbers and hyphens.</small></label>
+        </div>
+        <div class="modal-actions"><button class="button button-quiet close-dialog" type="button">Cancel</button><button class="button button-primary" type="submit">Save organization</button></div>
+    </form>
+</dialog>
+
+<dialog id="tenantAdminDialog" class="modal">
+    <form id="tenantAdminForm" class="modal-card">
+        <div class="modal-header">
+            <div><p class="eyebrow">TENANT ACCESS</p><h2 id="tenantAdminDialogTitle">Tenant administrator</h2><p id="tenantAdminOrganization" class="muted"></p></div>
+            <button class="icon-button close-dialog" type="button" aria-label="Close">×</button>
+        </div>
+        <input id="tenantAdminOrganizationId" type="hidden">
+        <input id="tenantAdminExists" type="hidden" value="false">
+        <div class="form-grid">
+            <label class="field form-span"><span>Username</span><input id="tenantAdminUsername" maxlength="100" placeholder="foodfast_admin" required></label>
+            <label class="field form-span"><span>Password</span><input id="tenantAdminPassword" type="password" minlength="8" maxlength="100" placeholder="Minimum 8 characters" required></label>
+            <label class="switch-row form-span"><span><strong>Account enabled</strong><small>Disabled users cannot log in.</small></span><input id="tenantAdminEnabled" type="checkbox" checked></label>
+        </div>
+        <div class="modal-actions split-actions">
+            <button id="deleteTenantAdminButton" class="button button-danger hidden" type="button">Delete administrator</button>
+            <span></span>
+            <button class="button button-quiet close-dialog" type="button">Cancel</button>
+            <button class="button button-primary" type="submit">Save administrator</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="routeDialog" class="modal modal-wide">
+    <form id="routeForm" class="modal-card">
+        <div class="modal-header">
+            <div><p class="eyebrow">GATEWAY CONFIGURATION</p><h2 id="routeDialogTitle">New route</h2></div>
+            <button class="icon-button close-dialog" type="button" aria-label="Close">×</button>
+        </div>
+        <input id="routePk" type="hidden">
+        <div class="form-section">
+            <h3>Route identity</h3>
+            <div class="form-grid form-grid-three">
+                <label class="field"><span>Route ID</span><input id="routeId" maxlength="100" placeholder="orders" required></label>
+                <label class="field"><span>Display name</span><input id="routeName" maxlength="200" placeholder="FoodFast Orders" required></label>
+                <label class="field"><span>Public path pattern</span><input id="routePathPattern" maxlength="500" placeholder="/foodfast/orders/**" required></label>
+            </div>
+            <div class="form-grid">
+                <label class="field"><span>Target base URL</span><input id="routeTargetBaseUrl" type="url" maxlength="1000" placeholder="http://localhost:8093" required></label>
+                <label class="field"><span>Target path prefix</span><input id="routeTargetPathPrefix" maxlength="500" placeholder="/orders" required></label>
+            </div>
+        </div>
+        <div class="form-section">
+            <h3>Policies</h3>
+            <div class="form-grid form-grid-three">
+                <label class="field"><span>Requests / minute</span><input id="routeRequestsPerMinute" type="number" min="1" placeholder="100"></label>
+                <label class="field"><span>Timeout (ms)</span><input id="routeResponseTimeout" type="number" min="1" value="3000" required></label>
+                <label class="field"><span>Allowed methods</span><input id="routeAllowedMethods" placeholder="GET, POST" required></label>
+            </div>
+            <div class="form-grid">
+                <label class="switch-row"><span><strong>Idempotency</strong><small>Protect duplicate operations.</small></span><input id="routeIdempotency" type="checkbox"></label>
+                <label class="switch-row"><span><strong>Active</strong><small>Expose after saving.</small></span><input id="routeActive" type="checkbox"></label>
+            </div>
+        </div>
+        <div class="form-section">
+            <div class="inline-heading"><div><h3>Header rules</h3><p class="muted">Add or remove request and response headers.</p></div><button id="addHeaderRuleButton" class="button button-quiet" type="button">+ Add rule</button></div>
+            <div id="headerRulesContainer" class="rules-list"></div>
+        </div>
+        <div class="modal-actions"><button class="button button-quiet close-dialog" type="button">Cancel</button><button class="button button-primary" type="submit">Save route</button></div>
+    </form>
+</dialog>
+
+<dialog id="versionsDialog" class="modal modal-wide">
+    <div class="modal-card">
+        <div class="modal-header">
+            <div><p class="eyebrow">CONFIGURATION HISTORY</p><h2 id="versionsDialogTitle">Route versions</h2></div>
+            <button class="icon-button close-dialog" type="button" aria-label="Close">×</button>
+        </div>
+        <div id="versionsTimeline" class="timeline"></div>
+        <div class="modal-actions"><button class="button button-primary close-dialog" type="button">Done</button></div>
+    </div>
+</dialog>
+
+<script src="/app.js" defer></script>
+</body>
+</html>

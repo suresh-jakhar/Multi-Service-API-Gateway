@@ -14,6 +14,7 @@ import io.api.management.service.Exception.ApiException;
 import io.api.management.service.Repository.ManagementUserRepository;
 import io.api.management.service.Repository.OrganizationRepository;
 import io.api.management.service.Repository.RoleRepository;
+import io.api.management.service.event.GatewayConfigurationEventService;
 import org.springframework.stereotype.Service;
 
 import org.springframework.http.HttpStatus;
@@ -33,17 +34,20 @@ public class OrganizationService {
     private final PasswordEncoder passwordEncoder;
     private final TenantContext tenantContext;
     private final AuditService auditService;
+    private final GatewayConfigurationEventService configurationEventService;
 
     public OrganizationService(OrganizationRepository organizationRepository,
                                ManagementUserRepository managementUserRepository,
                                RoleRepository roleRepository, PasswordEncoder passwordEncoder,
-                               TenantContext tenantContext, AuditService auditService) {
+                               TenantContext tenantContext, AuditService auditService,
+                               GatewayConfigurationEventService configurationEventService) {
         this.organizationRepository = organizationRepository;
         this.managementUserRepository = managementUserRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
         this.tenantContext = tenantContext;
         this.auditService = auditService;
+        this.configurationEventService = configurationEventService;
     }
 
     @Transactional
@@ -95,6 +99,8 @@ public class OrganizationService {
         auditService.record(organization, "UPDATE_ORGANIZATION", "ORGANIZATION",
                 id.toString(), startedAt, "Organization details updated");
 
+        configurationEventService.publish("ORGANIZATION UPDATED" , organization.getId(),
+                null, null);
         return OrganizationResponse.from(organization);
     }
 
@@ -114,6 +120,8 @@ public class OrganizationService {
         auditService.record(organization, "CHANGE_ORGANIZATION_STATUS", "ORGANIZATION",
                 id.toString(), startedAt, "Status changed to " + request.getStatus());
 
+        configurationEventService.publish("ORGANIZATION_"+request.getStatus() , organization.getId(),
+                null, null);
         return OrganizationResponse.from(organization);
     }
 
@@ -127,6 +135,8 @@ public class OrganizationService {
         organization.setUpdatedAt(LocalDateTime.now());
         auditService.record(organization, "DELETE_ORGANIZATION", "ORGANIZATION",
                 id.toString(), startedAt, "Organization soft-deleted");
+        configurationEventService.publish("ORGANIZATION DELETED" , organization.getId(),
+                null, null);
     }
 
     //tenant admin crud

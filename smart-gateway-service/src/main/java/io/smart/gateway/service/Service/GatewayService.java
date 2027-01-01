@@ -2,6 +2,7 @@ package io.smart.gateway.service.Service;
 
 import io.smart.gateway.service.Dto.GatewayRoute;
 import io.smart.gateway.service.Dto.responseDto.GatewayErrorResponse;
+import io.smart.gateway.service.Exception.GatewayPolicyException;
 import io.smart.gateway.service.Model.CompiledRoute;
 import io.smart.gateway.service.Model.IdempotencyRecord;
 import io.smart.gateway.service.Model.IdempotencyResult;
@@ -28,16 +29,19 @@ public class GatewayService {
     private final RateLimitService rateLimitService;
     private final IdempotencyService idempotencyService;
     private final HeaderRuleService headerRuleService;
+    private final TargetForwardingService targetForwardingService;
 
     public GatewayService(RouteRegistry routeRegistry, ObjectMapper objectMapper,
                           RateLimitService rateLimitService,
                           IdempotencyService idempotencyService,
-                          HeaderRuleService headerRuleService) {
+                          HeaderRuleService headerRuleService,
+                          TargetForwardingService targetForwardingService) {
         this.routeRegistry = routeRegistry;
         this.objectMapper = objectMapper;
         this.rateLimitService = rateLimitService;
         this.idempotencyService = idempotencyService;
         this.headerRuleService = headerRuleService;
+        this.targetForwardingService = targetForwardingService;
     }
 
     public ResponseEntity<byte[]> handle(HttpServletRequest request) {
@@ -125,13 +129,51 @@ public class GatewayService {
         }
 
         HttpHeaders requestHeaders = headerRuleService.buildRequestHeaders(request, route, correlationId);
+        boolean idempotencyAcquired = idempotency.getStatus() == IdempotencyResult.Status.ACQUIRED;
 
-        //nextttt
-        //redirect to target (pass requestHeaders)
-        //headerRuleService.buildResponseHeaders(upstreamHeaders, route, correlationId, policyHeaders)
-        //store response with idempotencyService.storeResponse(...) or idempotencyService.release(...) on failure
-        //return result to client
-        return null;
+        try {
+            ResponseEntity<byte[]> upstreamResponse =
+                    targetForwardingService.forward(compiledRoute, request, requestHeaders);
+
+            HttpHeaders responseHeaders = headerRuleService.buildResponseHeaders(
+                    upstreamResponse.getHeaders(), route, correlationId, policyHeaders);
+            byte[] responseBody = upstreamResponse.getBody() == null ? new byte[0] : upstreamResponse.getBody();
+            statusCode = upstreamResponse.getStatusCode().value();
+            outcome = upstreamResponse.getStatusCode().isError() ? "TARGET_ERROR" : "SUCCESS";
+
+            if(idempotencyAcquired) {
+                if(upstreamResponse.getStatusCode().is5xxServerError()) {
+                    idempotencyService.release(idempotency.getRedisKey());
+                }
+                else {
+                    idempotencyService.storeResponse(
+                            idempotency.getRedisKey(), statusCode, responseHeaders, responseBody);
+                }
+            }
+
+            return ResponseEntity.status(upstreamResponse.getStatusCode())
+                    .headers(responseHeaders)
+                    .body(responseBody);
+        }
+        catch(GatewayPolicyException exception) {
+            if(idempotencyAcquired) {
+                idempotencyService.release(idempotency.getRedisKey());
+            }
+            outcome = exception.getOutcome();
+            statusCode = exception.getStatus().value();
+
+            return error(exception.getStatus(), exception.getMessage(), correlationId, policyHeaders);
+        }
+        catch(RuntimeException exception) {
+            if(idempotencyAcquired) {
+                idempotencyService.release(idempotency.getRedisKey());
+            }
+            outcome = "TARGET_ERROR";
+            statusCode = HttpStatus.BAD_GATEWAY.value();
+
+            return error(HttpStatus.BAD_GATEWAY, "Failed to forward request to target service",
+                    correlationId, policyHeaders);
+        }
 
 
     }

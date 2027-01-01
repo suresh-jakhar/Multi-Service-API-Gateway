@@ -3,6 +3,7 @@ package io.smart.gateway.service.Service;
 import io.smart.gateway.service.Dto.GatewayRoute;
 import io.smart.gateway.service.Dto.responseDto.GatewayErrorResponse;
 import io.smart.gateway.service.Model.CompiledRoute;
+import io.smart.gateway.service.Model.RateLimitResult;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -21,14 +22,16 @@ public class GatewayService {
 
     private final RouteRegistry routeRegistry;
     private final ObjectMapper objectMapper;
+    private final RateLimitService rateLimitService;
 
-    public GatewayService(RouteRegistry routeRegistry, ObjectMapper objectMapper) {
+    public GatewayService(RouteRegistry routeRegistry, ObjectMapper objectMapper,
+                          RateLimitService rateLimitService) {
         this.routeRegistry = routeRegistry;
         this.objectMapper = objectMapper;
+        this.rateLimitService = rateLimitService;
     }
 
-    public ResponseEntity<byte[]> handle(HttpServletRequest request){
-
+    public ResponseEntity<byte[]> handle(HttpServletRequest request) {
         long startedAt = System.nanoTime();
 
         String outcome = "TARGET_ERROR";
@@ -62,7 +65,31 @@ public class GatewayService {
                     correlationId, headers);
         }
 
+
+        RateLimitResult rateLimit = rateLimitService.check(route, request.getRemoteAddr());
+
+        policyHeaders = rateLimitHeaders(rateLimit);
+
+        if(!rateLimit.isAllowed()) {
+            rateLimited = true;
+            outcome = "RATE_LIMITED";
+            statusCode = HttpStatus.TOO_MANY_REQUESTS.value();
+
+            policyHeaders.set(HttpHeaders.RETRY_AFTER,
+                    String.valueOf(rateLimit.getRetryAfterSeconds()));
+
+            return error(HttpStatus.TOO_MANY_REQUESTS, "Rate limit exceeded",
+                    correlationId, policyHeaders);
+        }
+
+        // Idempotency Check nextttt
+        //header rules
+        //redirect to target
+        //header rules on response
+        //store responses if idempotency enabled
+        //return result to client
         return null;
+
 
     }
 
@@ -74,6 +101,16 @@ public class GatewayService {
         }
         return correlationId;
     }
+
+    private HttpHeaders rateLimitHeaders(RateLimitResult result) {
+        HttpHeaders headers = new HttpHeaders();
+        if(result.getLimit() > 0) {
+            headers.set("X-RateLimit-Limit", String.valueOf(result.getLimit()));
+            headers.set("X-RateLimit-Remaining", String.valueOf(result.getRemaining()));
+        }
+        return headers;
+    }
+
     private ResponseEntity<byte[]> error(HttpStatus status,
                                          String message,
                                          String correlationId,

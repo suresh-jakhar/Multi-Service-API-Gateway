@@ -27,14 +27,17 @@ public class GatewayService {
     private final ObjectMapper objectMapper;
     private final RateLimitService rateLimitService;
     private final IdempotencyService idempotencyService;
+    private final HeaderRuleService headerRuleService;
 
     public GatewayService(RouteRegistry routeRegistry, ObjectMapper objectMapper,
                           RateLimitService rateLimitService,
-                          IdempotencyService idempotencyService) {
+                          IdempotencyService idempotencyService,
+                          HeaderRuleService headerRuleService) {
         this.routeRegistry = routeRegistry;
         this.objectMapper = objectMapper;
         this.rateLimitService = rateLimitService;
         this.idempotencyService = idempotencyService;
+        this.headerRuleService = headerRuleService;
     }
 
     public ResponseEntity<byte[]> handle(HttpServletRequest request) {
@@ -121,10 +124,11 @@ public class GatewayService {
             }
         }
 
+        HttpHeaders requestHeaders = headerRuleService.buildRequestHeaders(request, route, correlationId);
+
         //nextttt
-        //header rules
-        //redirect to target
-        //header rules on response
+        //redirect to target (pass requestHeaders)
+        //headerRuleService.buildResponseHeaders(upstreamHeaders, route, correlationId, policyHeaders)
         //store response with idempotencyService.storeResponse(...) or idempotencyService.release(...) on failure
         //return result to client
         return null;

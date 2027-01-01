@@ -3,6 +3,8 @@ package io.smart.gateway.service.Service;
 import io.smart.gateway.service.Dto.GatewayRoute;
 import io.smart.gateway.service.Dto.responseDto.GatewayErrorResponse;
 import io.smart.gateway.service.Model.CompiledRoute;
+import io.smart.gateway.service.Model.IdempotencyRecord;
+import io.smart.gateway.service.Model.IdempotencyResult;
 import io.smart.gateway.service.Model.RateLimitResult;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
@@ -14,6 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,12 +26,15 @@ public class GatewayService {
     private final RouteRegistry routeRegistry;
     private final ObjectMapper objectMapper;
     private final RateLimitService rateLimitService;
+    private final IdempotencyService idempotencyService;
 
     public GatewayService(RouteRegistry routeRegistry, ObjectMapper objectMapper,
-                          RateLimitService rateLimitService) {
+                          RateLimitService rateLimitService,
+                          IdempotencyService idempotencyService) {
         this.routeRegistry = routeRegistry;
         this.objectMapper = objectMapper;
         this.rateLimitService = rateLimitService;
+        this.idempotencyService = idempotencyService;
     }
 
     public ResponseEntity<byte[]> handle(HttpServletRequest request) {
@@ -82,15 +88,44 @@ public class GatewayService {
                     correlationId, policyHeaders);
         }
 
+        IdempotencyResult idempotency = IdempotencyResult.skipped();
+
         if(route.isIdempotencyEnabled() && "POST".equals(request.getMethod())) {
-            //idempotencyService.
+            String idempotencyKey = request.getHeader("Idempotency-Key");
+            if(idempotencyKey == null || idempotencyKey.trim().isEmpty()) {
+                outcome = "MISSING_IDEMPOTENCY_KEY";
+                statusCode = HttpStatus.BAD_REQUEST.value();
+
+                return error(HttpStatus.BAD_REQUEST,
+                        "Idempotency-Key header is required for this route",
+                        correlationId, policyHeaders);
+            }
+
+            idempotency = idempotencyService.claim(route, idempotencyKey);
+
+            if(idempotency.getStatus() == IdempotencyResult.Status.IN_PROGRESS) {
+                outcome = "IDEMPOTENCY_CONFLICT";
+                statusCode = HttpStatus.CONFLICT.value();
+
+                return error(HttpStatus.CONFLICT,
+                        "A request with this Idempotency-Key is already in progress",
+                        correlationId, policyHeaders);
+            }
+
+            if(idempotency.getStatus() == IdempotencyResult.Status.REPLAY) {
+                IdempotencyRecord record = idempotency.getCachedResponse();
+                outcome = "IDEMPOTENCY_REPLAY";
+                statusCode = record.getStatus();
+
+                return replayResponse(record, correlationId, policyHeaders);
+            }
         }
 
         //nextttt
         //header rules
         //redirect to target
         //header rules on response
-        //store responses if idempotency enabled
+        //store response with idempotencyService.storeResponse(...) or idempotencyService.release(...) on failure
         //return result to client
         return null;
 
@@ -113,6 +148,32 @@ public class GatewayService {
             headers.set("X-RateLimit-Remaining", String.valueOf(result.getRemaining()));
         }
         return headers;
+    }
+
+    private ResponseEntity<byte[]> replayResponse(IdempotencyRecord record,
+                                                  String correlationId,
+                                                  HttpHeaders policyHeaders) {
+        HttpHeaders headers = new HttpHeaders();
+
+        if(record.getHeaders() != null) {
+            record.getHeaders().forEach((name, values) -> {
+                if(name != null && values != null) {
+                    headers.addAll(name, values);
+                }
+            });
+        }
+
+        headers.remove(HttpHeaders.CONTENT_LENGTH);
+        headers.remove(HttpHeaders.TRANSFER_ENCODING);
+        headers.set("X-Idempotency-Replayed", "true");
+        headers.set("X-Correlation-ID", correlationId);
+        policyHeaders.forEach((name, values) -> headers.put(name, values));
+
+        byte[] body = record.getBodyBase64() == null || record.getBodyBase64().isEmpty()
+                ? new byte[0]
+                : Base64.getDecoder().decode(record.getBodyBase64());
+
+        return ResponseEntity.status(record.getStatus()).headers(headers).body(body);
     }
 
     private ResponseEntity<byte[]> error(HttpStatus status,

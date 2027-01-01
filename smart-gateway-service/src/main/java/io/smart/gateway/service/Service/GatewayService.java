@@ -82,7 +82,11 @@ public class GatewayService {
                     correlationId, policyHeaders);
         }
 
-        // Idempotency Check nextttt
+        if(route.isIdempotencyEnabled() && "POST".equals(request.getMethod())) {
+            //idempotencyService.
+        }
+
+        //nextttt
         //header rules
         //redirect to target
         //header rules on response

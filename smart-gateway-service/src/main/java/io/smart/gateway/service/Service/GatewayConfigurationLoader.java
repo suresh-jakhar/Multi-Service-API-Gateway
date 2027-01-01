@@ -13,9 +13,11 @@ import java.util.List;
 public class GatewayConfigurationLoader implements ApplicationRunner {
 
     private final ManagementApiClient managementApiClient;
+    private final RouteRegistry routeRegistry;
 
-    public GatewayConfigurationLoader(ManagementApiClient managementApiClient) {
+    public GatewayConfigurationLoader(ManagementApiClient managementApiClient, RouteRegistry routeRegistry) {
         this.managementApiClient = managementApiClient;
+        this.routeRegistry = routeRegistry;
     }
 
     @Override
@@ -25,5 +27,7 @@ public class GatewayConfigurationLoader implements ApplicationRunner {
 
     public void refresh() {
         List<GatewayRoute> routes = managementApiClient.fetchActiveRoutes();
+
+        routeRegistry.replaceAll(routes);
     }
 }

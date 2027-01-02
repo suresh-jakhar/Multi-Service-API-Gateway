@@ -2,6 +2,8 @@ package io.smart.gateway.service.Service;
 
 import io.smart.gateway.service.Dto.GatewayRoute;
 import io.smart.gateway.service.Dto.responseDto.GatewayErrorResponse;
+import io.smart.gateway.service.Event.GatewayTrafficEvent;
+import io.smart.gateway.service.Event.GatewayTrafficKafkaPublisher;
 import io.smart.gateway.service.Exception.GatewayPolicyException;
 import io.smart.gateway.service.Model.CompiledRoute;
 import io.smart.gateway.service.Model.IdempotencyRecord;
@@ -30,152 +32,183 @@ public class GatewayService {
     private final IdempotencyService idempotencyService;
     private final HeaderRuleService headerRuleService;
     private final TargetForwardingService targetForwardingService;
+    private final GatewayTrafficKafkaPublisher trafficKafkaPublisher;
 
     public GatewayService(RouteRegistry routeRegistry, ObjectMapper objectMapper,
                           RateLimitService rateLimitService,
                           IdempotencyService idempotencyService,
                           HeaderRuleService headerRuleService,
-                          TargetForwardingService targetForwardingService) {
+                          TargetForwardingService targetForwardingService,
+                          GatewayTrafficKafkaPublisher trafficKafkaPublisher) {
         this.routeRegistry = routeRegistry;
         this.objectMapper = objectMapper;
         this.rateLimitService = rateLimitService;
         this.idempotencyService = idempotencyService;
         this.headerRuleService = headerRuleService;
         this.targetForwardingService = targetForwardingService;
+        this.trafficKafkaPublisher = trafficKafkaPublisher;
     }
 
     public ResponseEntity<byte[]> handle(HttpServletRequest request) {
         long startedAt = System.nanoTime();
 
+        Long organizationId = null;
+        String routeId = null;
         String outcome = "TARGET_ERROR";
         int statusCode = HttpStatus.INTERNAL_SERVER_ERROR.value();
         boolean rateLimited = false;
+        boolean idempotencyReplayed = false;
         HttpHeaders policyHeaders = new HttpHeaders();
 
         String correlationId = correlationId(request);
 
-        Optional<CompiledRoute> matchedRoute = routeRegistry.find(request.getRequestURI());
-
-        if(!matchedRoute.isPresent()) {
-            outcome = "ROUTE_NOT_FOUND";
-            statusCode = HttpStatus.NOT_FOUND.value();
-
-            return error(HttpStatus.NOT_FOUND, "No active route matches this request",
-                    correlationId, null);
-        }
-
-        CompiledRoute compiledRoute = matchedRoute.get();
-        GatewayRoute route = compiledRoute.getGatewayRoute();
-
-        if(!route.getAllowedMethods().contains(request.getMethod())) {
-            outcome = "METHOD_NOT_ALLOWED";
-            statusCode = HttpStatus.METHOD_NOT_ALLOWED.value();
-
-            HttpHeaders headers = new HttpHeaders();
-            headers.set(HttpHeaders.ALLOW, String.join(", ", route.getAllowedMethods()));
-
-            return error(HttpStatus.METHOD_NOT_ALLOWED, "HTTP method is not allowed for this route",
-                    correlationId, headers);
-        }
-
-
-        RateLimitResult rateLimit = rateLimitService.check(route, request.getRemoteAddr());
-
-        policyHeaders = rateLimitHeaders(rateLimit);
-
-        if(!rateLimit.isAllowed()) {
-            rateLimited = true;
-            outcome = "RATE_LIMITED";
-            statusCode = HttpStatus.TOO_MANY_REQUESTS.value();
-
-            policyHeaders.set(HttpHeaders.RETRY_AFTER,
-                    String.valueOf(rateLimit.getRetryAfterSeconds()));
-
-            return error(HttpStatus.TOO_MANY_REQUESTS, "Rate limit exceeded",
-                    correlationId, policyHeaders);
-        }
-
-        IdempotencyResult idempotency = IdempotencyResult.skipped();
-
-        if(route.isIdempotencyEnabled() && "POST".equals(request.getMethod())) {
-            String idempotencyKey = request.getHeader("Idempotency-Key");
-            if(idempotencyKey == null || idempotencyKey.trim().isEmpty()) {
-                outcome = "MISSING_IDEMPOTENCY_KEY";
-                statusCode = HttpStatus.BAD_REQUEST.value();
-
-                return error(HttpStatus.BAD_REQUEST,
-                        "Idempotency-Key header is required for this route",
-                        correlationId, policyHeaders);
-            }
-
-            idempotency = idempotencyService.claim(route, idempotencyKey);
-
-            if(idempotency.getStatus() == IdempotencyResult.Status.IN_PROGRESS) {
-                outcome = "IDEMPOTENCY_CONFLICT";
-                statusCode = HttpStatus.CONFLICT.value();
-
-                return error(HttpStatus.CONFLICT,
-                        "A request with this Idempotency-Key is already in progress",
-                        correlationId, policyHeaders);
-            }
-
-            if(idempotency.getStatus() == IdempotencyResult.Status.REPLAY) {
-                IdempotencyRecord record = idempotency.getCachedResponse();
-                outcome = "IDEMPOTENCY_REPLAY";
-                statusCode = record.getStatus();
-
-                return replayResponse(record, correlationId, policyHeaders);
-            }
-        }
-
-        HttpHeaders requestHeaders = headerRuleService.buildRequestHeaders(request, route, correlationId);
-        boolean idempotencyAcquired = idempotency.getStatus() == IdempotencyResult.Status.ACQUIRED;
-
         try {
-            ResponseEntity<byte[]> upstreamResponse =
-                    targetForwardingService.forward(compiledRoute, request, requestHeaders);
+            Optional<CompiledRoute> matchedRoute = routeRegistry.find(request.getRequestURI());
 
-            HttpHeaders responseHeaders = headerRuleService.buildResponseHeaders(
-                    upstreamResponse.getHeaders(), route, correlationId, policyHeaders);
-            byte[] responseBody = upstreamResponse.getBody() == null ? new byte[0] : upstreamResponse.getBody();
-            statusCode = upstreamResponse.getStatusCode().value();
-            outcome = upstreamResponse.getStatusCode().isError() ? "TARGET_ERROR" : "SUCCESS";
+            if(!matchedRoute.isPresent()) {
+                outcome = "ROUTE_NOT_FOUND";
+                statusCode = HttpStatus.NOT_FOUND.value();
 
-            if(idempotencyAcquired) {
-                if(upstreamResponse.getStatusCode().is5xxServerError()) {
+                return error(HttpStatus.NOT_FOUND, "No active route matches this request",
+                        correlationId, null);
+            }
+
+            CompiledRoute compiledRoute = matchedRoute.get();
+            GatewayRoute route = compiledRoute.getGatewayRoute();
+            organizationId = route.getOrganizationId();
+            routeId = route.getRouteId();
+
+            if(!route.getAllowedMethods().contains(request.getMethod())) {
+                outcome = "METHOD_NOT_ALLOWED";
+                statusCode = HttpStatus.METHOD_NOT_ALLOWED.value();
+
+                HttpHeaders headers = new HttpHeaders();
+                headers.set(HttpHeaders.ALLOW, String.join(", ", route.getAllowedMethods()));
+
+                return error(HttpStatus.METHOD_NOT_ALLOWED, "HTTP method is not allowed for this route",
+                        correlationId, headers);
+            }
+
+
+            RateLimitResult rateLimit = rateLimitService.check(route, request.getRemoteAddr());
+
+            policyHeaders = rateLimitHeaders(rateLimit);
+
+            if(!rateLimit.isAllowed()) {
+                rateLimited = true;
+                outcome = "RATE_LIMITED";
+                statusCode = HttpStatus.TOO_MANY_REQUESTS.value();
+
+                policyHeaders.set(HttpHeaders.RETRY_AFTER,
+                        String.valueOf(rateLimit.getRetryAfterSeconds()));
+
+                return error(HttpStatus.TOO_MANY_REQUESTS, "Rate limit exceeded",
+                        correlationId, policyHeaders);
+            }
+
+            IdempotencyResult idempotency = IdempotencyResult.skipped();
+
+            if(route.isIdempotencyEnabled() && "POST".equals(request.getMethod())) {
+                String idempotencyKey = request.getHeader("Idempotency-Key");
+                if(idempotencyKey == null || idempotencyKey.trim().isEmpty()) {
+                    outcome = "MISSING_IDEMPOTENCY_KEY";
+                    statusCode = HttpStatus.BAD_REQUEST.value();
+
+                    return error(HttpStatus.BAD_REQUEST,
+                            "Idempotency-Key header is required for this route",
+                            correlationId, policyHeaders);
+                }
+
+                idempotency = idempotencyService.claim(route, idempotencyKey);
+
+                if(idempotency.getStatus() == IdempotencyResult.Status.IN_PROGRESS) {
+                    outcome = "IDEMPOTENCY_CONFLICT";
+                    statusCode = HttpStatus.CONFLICT.value();
+
+                    return error(HttpStatus.CONFLICT,
+                            "A request with this Idempotency-Key is already in progress",
+                            correlationId, policyHeaders);
+                }
+
+                if(idempotency.getStatus() == IdempotencyResult.Status.REPLAY) {
+                    IdempotencyRecord record = idempotency.getCachedResponse();
+                    idempotencyReplayed = true;
+                    outcome = "IDEMPOTENCY_REPLAY";
+                    statusCode = record.getStatus();
+
+                    return replayResponse(record, correlationId, policyHeaders);
+                }
+            }
+
+            HttpHeaders requestHeaders = headerRuleService.buildRequestHeaders(request, route, correlationId);
+            boolean idempotencyAcquired = idempotency.getStatus() == IdempotencyResult.Status.ACQUIRED;
+
+            try {
+                ResponseEntity<byte[]> upstreamResponse =
+                        targetForwardingService.forward(compiledRoute, request, requestHeaders);
+
+                HttpHeaders responseHeaders = headerRuleService.buildResponseHeaders(
+                        upstreamResponse.getHeaders(), route, correlationId, policyHeaders);
+                byte[] responseBody = upstreamResponse.getBody() == null ? new byte[0] : upstreamResponse.getBody();
+                statusCode = upstreamResponse.getStatusCode().value();
+                outcome = upstreamResponse.getStatusCode().isError() ? "TARGET_ERROR" : "SUCCESS";
+
+                if(idempotencyAcquired) {
+                    if(upstreamResponse.getStatusCode().is5xxServerError()) {
+                        idempotencyService.release(idempotency.getRedisKey());
+                    }
+                    else {
+                        idempotencyService.storeResponse(
+                                idempotency.getRedisKey(), statusCode, responseHeaders, responseBody);
+                    }
+                }
+
+                return ResponseEntity.status(upstreamResponse.getStatusCode())
+                        .headers(responseHeaders)
+                        .body(responseBody);
+            }
+            catch(GatewayPolicyException exception) {
+                if(idempotencyAcquired) {
                     idempotencyService.release(idempotency.getRedisKey());
                 }
-                else {
-                    idempotencyService.storeResponse(
-                            idempotency.getRedisKey(), statusCode, responseHeaders, responseBody);
-                }
-            }
+                outcome = exception.getOutcome();
+                statusCode = exception.getStatus().value();
 
-            return ResponseEntity.status(upstreamResponse.getStatusCode())
-                    .headers(responseHeaders)
-                    .body(responseBody);
+                return error(exception.getStatus(), exception.getMessage(), correlationId, policyHeaders);
+            }
+            catch(RuntimeException exception) {
+                if(idempotencyAcquired) {
+                    idempotencyService.release(idempotency.getRedisKey());
+                }
+                outcome = "TARGET_ERROR";
+                statusCode = HttpStatus.BAD_GATEWAY.value();
+
+                return error(HttpStatus.BAD_GATEWAY, "Failed to forward request to target service",
+                        correlationId, policyHeaders);
+            }
         }
         catch(GatewayPolicyException exception) {
-            if(idempotencyAcquired) {
-                idempotencyService.release(idempotency.getRedisKey());
-            }
             outcome = exception.getOutcome();
             statusCode = exception.getStatus().value();
-
-            return error(exception.getStatus(), exception.getMessage(), correlationId, policyHeaders);
+            throw exception;
         }
-        catch(RuntimeException exception) {
-            if(idempotencyAcquired) {
-                idempotencyService.release(idempotency.getRedisKey());
-            }
-            outcome = "TARGET_ERROR";
-            statusCode = HttpStatus.BAD_GATEWAY.value();
-
-            return error(HttpStatus.BAD_GATEWAY, "Failed to forward request to target service",
-                    correlationId, policyHeaders);
+        finally {
+            long durationMs = (System.nanoTime() - startedAt) / 1_000_000;
+            trafficKafkaPublisher.publish(new GatewayTrafficEvent(
+                    UUID.randomUUID().toString(),
+                    correlationId,
+                    organizationId,
+                    routeId,
+                    request.getMethod(),
+                    request.getRequestURI(),
+                    statusCode,
+                    outcome,
+                    rateLimited,
+                    idempotencyReplayed,
+                    durationMs,
+                    LocalDateTime.now()
+            ));
         }
-
-
     }
 
     private String correlationId(HttpServletRequest request) {
